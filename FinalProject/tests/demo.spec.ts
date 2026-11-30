@@ -1,4 +1,22 @@
 import { test, expect } from '@playwright/test';
+test('username entry works with no trips, including after reload and deleting the last trip', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('FirstVisit');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await expect(page.getByRole('heading', { name: /next adventure/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /next adventure/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your next trip starts here' })).toBeVisible();
+  await page.getByLabel('New Jeonju trip').fill('Temporary trip');
+  await page.getByRole('button', { name: '+ Create trip', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Delete trip', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your next trip starts here' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 test('a visitor can collect a place, save a trip itinerary, and return after refresh', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('What should we call you?').fill('Alex');
