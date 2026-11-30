@@ -1,4 +1,6 @@
-# Sori — Korea travel planner
+# Bom Voyage — travel planner
+
+Turn inspiration into your next adventure. The name pairs 봄 (bom, “spring”) with “bon voyage.” Keep the clean green interface; Korea is the first destination, with global expansion planned.
 
 First runnable milestone: a clean responsive interface with username entry, sample Jeonju discovery and details, category/text filtering, wishlist, multiple trips, and a deterministic itinerary preview with explicit saving.
 
