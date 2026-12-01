@@ -1,59 +1,66 @@
 # Bom Voyage — travel planner
 
-Turn inspiration into your next adventure. The name pairs 봄 (bom, “spring”) with “bon voyage.” Keep the clean green interface; Korea is the first destination, with global expansion planned.
+Turn inspiration into your next adventure. 봄 (bom, “spring”) meets “bon voyage,” with a clean green interface. Korea is the first destination; the design can expand globally later.
 
-First runnable milestone: a clean responsive interface with username entry, sample Jeonju discovery and details, category/text filtering, wishlist, multiple trips, and a deterministic itinerary preview with explicit saving.
+## Setup
 
-Database migrations, demo catalog seed, and authorization checks are now available. Follow [the Supabase setup instructions](supabase/README.md). The frontend still uses browser storage until the connection work is implemented.
+Use Node 22.14 or newer and npm. Run `npm install` in `FinalProject`, copy `.env.example` to `.env`, and fill in:
 
-## Run locally
+- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: your project URL and publishable key.
+- `KAKAO_REST_API_KEY`: your Kakao app's REST API key, used only on the server.
 
-Use Node 22.14 or newer and npm:
+Follow [Supabase setup](supabase/README.md). If the two original migrations and seed are already installed, **run only `supabase/migrations/202612010001_connected_planner.sql`**, then the rollback tests. Enable anonymous sign-ins in Supabase Authentication. The public Data API must be enabled. No service-role/secret Supabase key is needed.
 
 ```sh
-cd FinalProject
-npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No environment variables or provider accounts are required for this milestone.
+Open http://localhost:3000. Without both Supabase variables, the local browser demo is available and live blog search is unavailable. With Supabase configured, connection errors are shown explicitly rather than silently switching to browser-only storage.
+
+## What works
+
+- Password-free entry uses a Supabase anonymous session, then claims a unique username (3–30 ASCII letters, digits, or underscores). A username alone never opens another person's account.
+- Profiles, private wishlists, owned Jeonju trips, selected places, saved itineraries, and unscheduled reasons persist in the existing normalized Supabase tables.
+- Atomic save RPCs check owner identity, planner version, trip revisions, supported places, date/day bounds, selected-place accounting, and schedule times. Conflicting writes are rejected with a reload message; failed writes do not claim success.
+- Existing browser demo data stays intact. A new cloud profile can explicitly import it using “Import my browser demo.” Unsupported legacy records fail without overwriting cloud data.
+- Browse six labeled sample places; filter by text/category, inspect details, and open external Kakao Map links.
+- Create/delete trips, configure days/start date/pace, preview and explicitly save the basic schedule. Planning changes flag the schedule for review; stops outside a shortened trip become unscheduled.
+- Live Daum Blog Search is separate from the sample place filter. Search manually, view original-language titles/snippets/source links, paginate up to five pages, and handle empty results, timeouts, quota errors, and missing setup.
+- `/api/blogs` verifies the Supabase session and enforces database-backed limits (10/user/minute, 100/user/rolling day, 1,000/project/rolling day). Kakao credentials and provider error details never reach the browser. No search response caching or blog persistence is performed.
+
+## Identity and limitations
+
+Supabase stores the collection; the browser stores the anonymous session. Returning in the same browser restores access. Clearing browser data or switching devices does not restore access from the username. Account recovery/linking and sharing/invitation UI are future work. The existing invitation database operations remain available separately.
+
+Blog search provides discovery links, not verified place recommendations or full articles. Blog content is not sent to AI, translated, extracted into places, or saved to the database. Obtain clarification on provider/copyright requirements before adding those uses. Kakao API reference: https://developers.kakao.com/docs/en/daum-search/dev-guide
+
+The catalog and coordinates are illustrative demo data. Maps/place matching, live opening hours, and provider routing are not implemented. Scheduling uses collection order, 09:00 starts, 360/450/540-minute pace capacities, 30/20/10-minute buffers, and fixed 20-minute walking placeholders. It makes no AI or routing API calls. AI remains disabled.
+
+The connected UI currently handles owned trips in the seeded Jeonju catalog. It does not edit shared trips or unsupported cities/locations. The save RPC replaces the owned planner snapshot transactionally and rejects stale revisions; future editing clients must honor this concurrency contract too.
+
+## Verification
 
 ```sh
 npm test
 npm run typecheck
 npm run build
-npm start
 ```
 
-After `npm run build`, `npm run test:e2e` checks the collection/planning flow and mobile layout in an installed Google Chrome browser. It starts the production server on port 3002 automatically.
+Browser tests use synthetic cloud configuration and intercept Auth/RPC/search responses, without creating real users or consuming API quota:
 
-## What works
+```sh
+NEXT_PUBLIC_SUPABASE_URL=https://supabase.test NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=synthetic-publishable npm run build
+npm run test:e2e
+```
 
-- Type a display username with no password. The browser remembers the demo profile.
-- Browse six clearly labeled sample places; inspect details and open Kakao Map links.
-- Save/unsave wishlist places independently of trips; repeated trip additions are idempotent.
-- Create and delete Jeonju trips; configure 1–14 days, optional start date, and pace. End dates are computed inclusively.
-- Generate a basic preview; explicitly save it; remove scheduled stops while retaining their selections and unscheduled reasons.
-- Planning changes mark saved schedules for review. Removing a scheduled trip selection asks for confirmation.
-
-## Limits of this milestone
-
-This is a browser-only prototype, not the completed connected application described in `spec.md`. Collections are stored in localStorage, not Supabase. They survive refreshes but do not sync across browsers or devices. A typed username does not grant access to another browser's data. Clearing storage removes the demo profile. Do not store sensitive information in this prototype.
-
-No external API calls occur. AI, live Naver discovery, verified map matching, route data, transport selection, shared trips/invitations, full schedule editing, frontend authentication/database integration and server revision checks are not implemented yet. Database RLS is provided by the migrations. `.env.example` reserves future configuration names; none are active. No credentials were copied from Data-Pipeline.
-
-Places, descriptions, and coordinates are sample data, not retrieved Korean blog recommendations. Decorative place panels are typography, not provider photos. The only map integration is an external map link.
-
-The scheduler uses selected places in collection order and packs them into consecutive days beginning at 09:00. Chill/Balanced/Packed allow 360/450/540 minutes respectively, including 30/20/10-minute buffers and a fixed 20-minute placeholder walking leg between visits. These legs are illustrative and do not establish route feasibility. Place visit defaults are listed in `lib/planner.ts`. Opening hours remain unverified. No driving/transit availability is claimed.
-
-Naver Blog Search's eventual integration uses available titles/snippets, not guaranteed full article content; full-page ingestion remains deferred.
+An installed Google Chrome is required. Tests start a production server on port 3002. Rebuild normally afterwards to restore your actual configuration. See `scripts/check-migrations.mjs` for offline PostgreSQL migration/authorization tests. Hosted Auth, Data API, and provider configuration still require a deployment smoke check after the new migration is applied.
 
 ## Vercel
 
-Import the containing repository, select `FinalProject` as Root Directory and Next.js as framework, then use `npm run build`. This milestone needs no secrets and does not provision or deploy resources automatically. A public deployment permits anyone to enter their own browser-local demo profile.
+Use `FinalProject` as Root Directory, Next.js as framework, and default build settings. Set the two Supabase variables and `KAKAO_REST_API_KEY` in the deployment's environment. Keep keys out of Git. Apply the migration before deploying this connected version, then redeploy when environment variables change. Anyone with the public URL can create their own private anonymous profile, subject to Supabase signup limits.
 
 ## Work record
 
-- 2026-11-28: scaffolded Next.js/TypeScript; implemented initial discovery, collections, trip settings, basic scheduling, responsive styles, and scheduler regression tests. Connected services and shared authorization remain future milestones. Actual hours should be recorded by the project owner.
-
-- 2026-11-29: added transactional schema and invitation migrations, explicit grants and RLS, Jeonju demo seed, dashboard setup instructions, and authorization regression SQL. Both migrations, seed idempotency, and authorization checks passed in temporary PGlite PostgreSQL with Auth stubs. No hosted database changes were made.
+- 2026-11-28: initial discovery, collections, trip settings, scheduler, responsive styles, and tests.
+- 2026-11-29: normalized database schema, invitations, RLS, demo seed, and authorization checks.
+- 2026-12-01: Bom Voyage branding, private cloud persistence, transactional schedule saves, authenticated Daum Blog Search, and offline/mocked regression checks. No hosted database changes made by the implementation tools. Actual hours should be recorded by the project owner.

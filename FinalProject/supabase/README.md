@@ -1,6 +1,6 @@
 # Supabase database setup
 
-The SQL files prepare the database. The current frontend still uses browser storage; applying these files alone does not switch the app to Supabase.
+The frontend uses Supabase when its URL and publishable key are configured. Apply the migrations below before starting the connected app. Without cloud configuration, a browser-only demo remains available.
 
 ## Apply through the dashboard
 
@@ -8,8 +8,11 @@ In your newly created project's **SQL Editor**, click **New query**. Copy the en
 
 1. `migrations/202611290001_core.sql` — catalog, profiles, wishlists, trips, sharing and schedule tables, RLS, and explicit grants.
 2. `migrations/202611290002_invitations.sql` — narrowly scoped invitation operations with exact username lookup and throttling.
-3. `seed.sql` — six clearly labeled sample Jeonju places.
-4. `tests/authorization.sql` — authorization regression checks. These create temporary test accounts and records inside a transaction, then roll them back. Run as the default `postgres` role. Success ends with “Authorization checks passed; test fixtures rolled back.”
+3. `migrations/202612010001_connected_planner.sql` — versioned private planner load/save RPCs and database-backed blog-search limits. If the original migrations are already installed, start here.
+4. `seed.sql` — six clearly labeled sample Jeonju places.
+5. `tests/authorization.sql` — authorization regression checks. These create temporary test accounts and records inside a transaction, then roll them back. Run as the default `postgres` role. Success ends with “Authorization checks passed; test fixtures rolled back.”
+
+6. `tests/connected_planner.sql` — planner round trips, conflict/rollback checks, ownership, search limits, and delete cascades; fixtures are rolled back.
 
 Run each migration once. The seed can be rerun. A migration error rolls back its transaction; fix the reported error before proceeding. Do not delete your project or disable RLS to resolve an error. SQL Editor execution does not add entries to the Supabase CLI migration-history table; do not later run `db push` blindly against the same project.
 
@@ -32,11 +35,13 @@ Do not create accounts by inserting directly into `auth.users` for normal use. O
 - Itinerary child tables use composite foreign keys to reject references across different trips. Removing a trip selection cascades to its stops. Deleting trips preserves catalog and wishlist data.
 - Planning/selection changes increment the trip revision and flag saved itineraries for review.
 
-## Deliberate next integration work
+## Connected planner
 
-Schedule tables are readable by participants but **not writable through the client API** yet. A later validated save function/server endpoint must enforce revision conflicts, day/date bounds, time arithmetic, enabled modes, every selected place accounted for, and transactional replacement. No half-validated schedule write API is exposed by these migrations. Scheduled-selection removal confirmation belongs in the frontend.
+`get_planner_state()` loads only the caller's profile, wishlist, and owned trips. `save_planner_state(payload, expected_version, expected_trip_revisions)` replaces that owned snapshot atomically using normalized tables. It derives identity from `auth.uid()`, locks the profile and trips, rejects stale versions and cross-owner IDs, validates schedules, and preserves wishlist data when a trip is removed. Direct itinerary writes remain revoked; the scoped RPC performs them. Planner-version updates cannot be made through profile column grants.
 
-Application connection, browser-data import, and invitation UI are separate work. No live OpenAI, Naver, or Kakao integrations are enabled here. Demo coordinates remain unresolved and cannot be represented as provider-verified routing coordinates.
+This milestone accepts the seeded demo catalog only. It does not write provider blog results or claim verified routes. The UI does not yet display/edit shared trips; invitations remain a separate integration milestone. Review-marked schedules may retain times beyond the normal daily window until regenerated.
+
+`claim_blog_search()` uses a private RLS-enabled counter table to cap calls per user and across the project, including provider failures. Only signed-in sessions can use it. No Kakao credentials or blog content are stored in that table.
 
 ## Verification
 
