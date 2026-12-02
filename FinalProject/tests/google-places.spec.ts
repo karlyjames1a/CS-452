@@ -33,6 +33,7 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.locator('.google-map')).toHaveAttribute('data-marker', place.name);
   await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toContainText('My map trip');
+  await expect(page.getByLabel('Day', { exact: true })).toHaveCount(0);
   await page.getByLabel('Your activity name').fill('Morning history walk');
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Google stop saved' })).toBeVisible();
@@ -40,6 +41,7 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Find your place' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Your Google stops' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Your place itinerary' })).toContainText('Morning history walk');
   await expect(page.locator('.google-map')).toHaveCount(0);
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(page.getByText('Morning history walk', { exact: true })).toBeVisible();
@@ -184,4 +186,28 @@ test('Discover keeps Google and blog searches across Trips and Wishlist without 
   }
   expect(placeCalls).toBe(1);
   expect(blogCalls).toBe(2);
+});
+
+
+test('saved place itinerary automatically spreads days and adapts to trip settings', async ({ page }) => {
+  await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: Array.from({ length: 6 }, (_, i) => ({ id: `stop-${i}`, label: `Activity ${i + 1}`, place_id: `place_${i}`, day: 14 })) }));
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('AutoPlanner');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByLabel('New trip').fill('Automatic days');
+  await page.getByRole('button', { name: /Create trip/ }).click();
+  const plan = page.getByRole('region', { name: 'Your place itinerary' });
+  await expect(plan).toBeVisible();
+  await expect(plan.locator('.day').filter({ has: page.getByRole('heading', { name: 'Day 1', exact: true }) })).toContainText('Activity 4');
+  await expect(plan.locator('.day').filter({ has: page.getByRole('heading', { name: 'Day 3', exact: true }) })).toContainText('Activity 6');
+  await page.getByLabel('Days', { exact: true }).fill('1');
+  await expect(page.getByText('Saved to your private account', { exact: false })).toBeVisible();
+  await expect(plan.getByRole('heading', { name: 'Day 3', exact: true })).toHaveCount(0);
+  await expect(plan.getByRole('heading', { name: 'Needs more time', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: /^Pace/ }).selectOption('Packed');
+  await expect(plan.locator('.day').filter({ has: page.getByRole('heading', { name: 'Day 1', exact: true }) })).toContainText('Activity 4');
+  await page.reload();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Your place itinerary' })).toContainText('Activity 6');
 });
