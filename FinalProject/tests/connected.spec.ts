@@ -50,3 +50,29 @@ test('missing cloud migration shows a retry action and preserves the browser dem
   await expect(page.getByRole('button', { name: 'Retry connection' })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sori-demo-v1')!).wishlist)).toEqual(['hanok']);
 });
+
+test('Korean search helper previews and submits the query, preserves pagination, and can be disabled', async ({ page }) => {
+  const queries: string[] = [];
+  await page.route('**/api/blogs?*', route => {
+    queries.push(new URL(route.request().url()).searchParams.get('q')!);
+    return route.fulfill({ json: { results: [{ title: 'Mokpo travel notes', snippet: 'Travel inspiration', url: 'https://example.com/mokpo', blogName: 'Writer', publishedAt: '' }], hasMore: true } });
+  });
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('KoreanReader');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByLabel('Search travel blogs').fill('Mokpo trip');
+  await expect(page.getByText('Blog search query: 목포 여행', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Search blogs', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Results for “목포 여행”' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Page 2' })).toBeVisible();
+  await page.getByLabel('Use Korean search helper').uncheck();
+  await expect(page.getByText('Blog search query: Mokpo trip', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  await expect(page.getByLabel('Use Korean search helper')).not.toBeChecked();
+  await expect(page.getByLabel('Search travel blogs')).toHaveValue('Mokpo trip');
+  await page.getByRole('button', { name: 'Search blogs', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Results for “Mokpo trip”' })).toBeVisible();
+  expect(queries).toEqual(['목포 여행', '목포 여행', 'Mokpo trip']);
+});

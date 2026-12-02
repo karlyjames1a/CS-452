@@ -31,6 +31,8 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.getByText('No description available', { exact: true })).toBeVisible();
   await page.locator('.google-cards').getByRole('button', { name: '+ Add to trip', exact: true }).click();
   await expect(page.locator('.google-map')).toHaveAttribute('data-marker', place.name);
+  await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toContainText('My map trip');
   await page.getByLabel('Your activity name').fill('Morning history walk');
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Google stop saved' })).toBeVisible();
@@ -99,4 +101,84 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await expect(page.getByText(/No Google places saved yet/)).toBeVisible();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByText('Garden visit', { exact: true })).toBeVisible();
+});
+
+
+test('trip selection preserves the chosen Google place and a failed save can be retried', async ({ page }) => {
+  const place = { id: 'test_place', name: 'Test garden', address: 'Seoul', lat: 37.5, lng: 127 };
+  await page.route('**/api/places?*', route => route.fulfill({ json: { results: [place] } }));
+  let fail = true;
+  await page.route('**/rest/v1/google_trip_stops?*', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: [] });
+    if (fail) return route.fulfill({ status: 403, json: { code: '42501', message: 'RLS denied' } });
+    const body = route.request().postDataJSON();
+    expect(body.trip_id).toBe(secondTrip);
+    expect(body.label).toBe('My garden walk');
+    await route.fulfill({ json: { id: 'stop', ...body } });
+  });
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('TripReader');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  for (const title of ['First trip', 'Second trip']) {
+    await page.getByLabel('New trip').fill(title);
+    await page.getByRole('button', { name: /Create trip/ }).click();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  const secondTrip = await page.getByLabel('Add places to').inputValue();
+  await page.getByLabel('Add places to').selectOption({ label: 'First trip' });
+  await page.getByLabel('Place name and city').fill('Garden Seoul');
+  await page.getByRole('button', { name: 'Search Google places' }).click();
+  await page.locator('.google-cards').getByRole('button', { name: '+ Add to trip', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Add selected place to trip' });
+  await expect(panel).toBeFocused();
+  await page.getByLabel('Your activity name').fill('My garden walk');
+  await page.getByLabel('Add places to').selectOption(secondTrip);
+  await expect(panel).toContainText('Second trip');
+  await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
+  await expect(panel.getByRole('alert')).toContainText('not accessible to your current session');
+  await expect(page.getByLabel('Your activity name')).toHaveValue('My garden walk');
+  fail = false;
+  await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Google stop saved to this trip.');
+});
+
+test('Discover keeps Google and blog searches across Trips and Wishlist without repeating provider requests', async ({ page }) => {
+  let placeCalls = 0, blogCalls = 0;
+  await page.route('**/api/places?*', route => {
+    placeCalls++;
+    return route.fulfill({ json: { results: [{ id: 'retained_garden', name: 'Retained garden', address: 'Seoul', lat: 37.5, lng: 127 }] } });
+  });
+  await page.route('**/api/blogs?*', route => {
+    blogCalls++;
+    const secondPage = new URL(route.request().url()).searchParams.get('page') === '2';
+    return route.fulfill({ json: { results: [{ title: secondPage ? 'Second page inspiration' : 'First page inspiration', snippet: 'A day exploring Seoul.', url: 'https://example.com/travel', blogName: 'Travel notes', publishedAt: '' }], hasMore: !secondPage } });
+  });
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('SearchReader');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByLabel('Search travel blogs').fill('Seoul gardens');
+  await page.getByRole('button', { name: 'Search blogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Second page inspiration/ })).toBeVisible();
+  await page.getByLabel('Place name and city').fill('Garden Seoul');
+  await page.getByRole('button', { name: 'Search Google places' }).click();
+  await expect(page.getByRole('heading', { name: 'Retained garden' })).toBeVisible();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByLabel('New trip').fill('A new plan');
+  await page.getByRole('button', { name: /Create trip/ }).click();
+  await expect(page.getByRole('heading', { name: 'A new plan', exact: true })).toBeVisible();
+  for (const via of ['Trips', 'Wishlist']) {
+    await page.getByRole('button', { name: via, exact: true }).click();
+    await page.getByRole('button', { name: 'Discover', exact: true }).click();
+    await expect(page.getByLabel('Place name and city')).toHaveValue('Garden Seoul');
+    await expect(page.getByLabel('Search travel blogs')).toHaveValue('Seoul gardens');
+    await expect(page.getByRole('heading', { name: 'Retained garden' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Second page inspiration/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Page 2' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Previous page' })).toBeEnabled();
+  }
+  expect(placeCalls).toBe(1);
+  expect(blogCalls).toBe(2);
 });

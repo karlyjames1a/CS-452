@@ -1,20 +1,26 @@
 'use client';
 import Script from 'next/script';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { getSupabase } from '../lib/supabase';
 import { googlePlaceLink, type GooglePlace } from '../lib/google-places';
+export type PlaceSearchState = { query: string; results: GooglePlace[]; searched: boolean };
+export const emptyPlaceSearch: PlaceSearchState = { query: '', results: [], searched: false };
 type SavedStop = { id: string; place_id: string; label: string; day: number };
 type MapApi = {
   Map: new (element: HTMLElement, options: object) => { fitBounds(bounds: unknown): void };
   LatLngBounds: new () => { extend(point: { lat: number; lng: number }): void };
   marker: { AdvancedMarkerElement: new (options: object) => { map: unknown } };
 };
-export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnly = false }: { tripId?: string; days: number; showMap?: boolean; wishlistOnly?: boolean }) {
+export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, wishlistOnly = false, searchState, onSearchChange }: { tripId?: string; tripTitle?: string; days: number; showMap?: boolean; wishlistOnly?: boolean; searchState?: PlaceSearchState; onSearchChange?: Dispatch<SetStateAction<PlaceSearchState>> }) {
   const [wishlist, setWishlist] = useState<Omit<SavedStop, 'day'>[]>([]);
   const [action, setAction] = useState<'trip' | 'wishlist'>('trip');
   const [wishlistReady, setWishlistReady] = useState(false);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<GooglePlace[]>([]);
+  const [localSearch, setLocalSearch] = useState(emptyPlaceSearch);
+  const { query, results, searched } = searchState ?? localSearch;
+  const setSearch = onSearchChange ?? setLocalSearch;
+  const setQuery = (query: string) => setSearch(current => ({ ...current, query }));
+  const setResults = (value: GooglePlace[] | ((current: GooglePlace[]) => GooglePlace[])) => setSearch(current => ({ ...current, results: typeof value === 'function' ? value(current.results) : value }));
+  const setSearched = (searched: boolean) => setSearch(current => ({ ...current, searched }));
   const [selected, setSelected] = useState<GooglePlace>();
   const [saved, setSaved] = useState<SavedStop[]>([]);
   const [details, setDetails] = useState<Record<string, GooglePlace>>({});
@@ -22,8 +28,17 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const [searched, setSearched] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const selectionPanel = useRef<HTMLDivElement>(null);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  useEffect(() => {
+    if (!selected) return;
+    selectionPanel.current?.scrollIntoView({ block: 'center' });
+    selectionPanel.current?.focus({ preventScroll: true });
+  }, [selected, action, selectionVersion]);
+  function choose(place: GooglePlace | undefined, nextAction: 'trip' | 'wishlist') {
+    setAction(nextAction); setSelected(place); setNotice(''); setSelectionVersion(v => v + 1);
+  }
   const request = useRef<AbortController | null>(null);
   const mapKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   useEffect(() => {
@@ -37,7 +52,7 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    setSaved([]); setDetails({}); setSelected(undefined); setError(''); setNotice('');
+    setSaved([]); setError(''); setNotice('');
     let live = true;
     if (tripId) {
       const db = getSupabase();
@@ -87,7 +102,7 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
     <span className="eyebrow">{wishlistOnly ? 'KEEP YOUR GOOD FINDS' : 'TURN YOUR FINDS INTO STOPS'}</span><h2 id="google-heading">{wishlistOnly ? 'Your saved Google places' : 'Find your place'}</h2>
     {!wishlistOnly && <><p className="muted">Read a blog, then enter a place name and city here. Confirm the correct branch before adding it.</p>
     <form className="blog-form" onSubmit={e => { e.preventDefault(); void search(); }}><label htmlFor="google-query">Place name and city<input id="google-query" placeholder="Enter a place name and city" value={query} onChange={e => setQuery(e.target.value)} minLength={2} maxLength={160} required /></label><button className="primary" disabled={busy}>Search Google places</button></form></>}
-    {busy && <p role="status">Loading places…</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {busy && <p role="status">Loading places…</p>}{!selected && error && <p role="alert">{error}</p>}{!selected && notice && <p role="status">{notice}</p>}
     {showMap && (mapKey ? <><Script id="google-maps" src={`https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key: mapKey, libraries: 'marker', v: 'weekly' })}`} strategy="afterInteractive" onReady={() => setLoaded(true)} onError={() => setError('The Google map could not load. You can still use the place links.')} /><div ref={container} className="google-map" role="region" aria-label="Google map of searched places" /></> : <p className="muted">Map setup: add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to enable the interactive Google map. Place search and Google Maps links work separately.</p>)}
     {searched && results.length === 0 && <p role="status">No matches. Try the Korean name or a nearby district.</p>}
     <div className="cards google-cards">{(wishlistOnly ? wishlist : results).map((item, index) => {
@@ -106,8 +121,8 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
               const db = getSupabase(); if (!db) return; setBusy(true); setError('');
               try { const { error } = await db.from('google_wishlist_items').delete().eq('id', item.id); if (error) throw error; setWishlist(current => current.filter(w => w.id !== item.id)); setNotice('Removed from wishlist.'); }
               catch { setError('Could not remove this saved place. Please retry.'); } finally { setBusy(false); }
-            }}>Remove {title}</button> : <button disabled={busy || !wishlistReady || !!savedItem} onClick={() => { setSelected(p); setAction('wishlist'); }}>{savedItem ? '♥ Saved' : '♡ Save'}</button>}
-            <button disabled={busy} onClick={() => { setAction('trip'); if (p) setSelected(p); else void refresh({ place_id: id }); }}>+ Add to trip</button>
+            }}>Remove {title}</button> : <button disabled={busy || !wishlistReady || !!savedItem} onClick={() => { choose(p, 'wishlist'); }}>{savedItem ? '♥ Saved' : '♡ Save'}</button>}
+            <button disabled={busy} onClick={() => { setAction('trip'); if (p) choose(p, 'trip'); else void refresh({ place_id: id }); }}>+ Add to trip</button>
           </div>
           {wishlistOnly && <button className="text-button" disabled={busy} onClick={() => { setAction('trip'); void refresh({ place_id: id }); }}>Load place details</button>}
         </div>
@@ -115,7 +130,7 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
     })}</div>
     {wishlistOnly && wishlistReady && !wishlist.length && <p>No Google places saved yet. Save a place from Discover to start your collection.</p>}
     <p className="muted">Google Maps · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noreferrer">Terms</a></p>
-    {selected && <div className="panel"><h3>Selected: {selected.name}</h3>{action === 'wishlist' ? <form onSubmit={async e => {
+    {selected && <div ref={selectionPanel} tabIndex={-1} className="panel" role="region" aria-label={action === 'wishlist' ? 'Save selected place to wishlist' : 'Add selected place to trip'}><h3>Selected: {selected.name}</h3>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{action === 'trip' && tripId && <p>Adding to <strong>{tripTitle || 'your selected trip'}</strong>. Enter your activity name and choose a day, then confirm below.</p>}{action === 'wishlist' ? <form onSubmit={async e => {
       e.preventDefault(); const form = e.currentTarget; const label = String(new FormData(form).get('label') ?? '').trim();
       const db = getSupabase(); if (!db || !label) return; setBusy(true); setError(''); setNotice('');
       try {
@@ -124,14 +139,21 @@ export default function GooglePlaces({ tripId, days, showMap = true, wishlistOnl
         setWishlist(current => [...current, data]); setDetails(current => ({ ...current, [selected.id]: selected })); setNotice('Place saved to your wishlist.'); setSelected(undefined);
       } catch (e) { setError(e instanceof Error ? e.message : 'Could not save place.'); } finally { setBusy(false); }
     }}><label>Your wishlist name<input name="label" placeholder="Give this find your own name" required pattern=".*\S.*" maxLength={120} /></label><button className="primary" disabled={busy || !wishlistReady}>Save to wishlist</button></form> : tripId ? <form onSubmit={async e => {
-      e.preventDefault(); const form = e.currentTarget, fields = new FormData(form); const db = getSupabase(); if (!db) return;
+      e.preventDefault(); const form = e.currentTarget, fields = new FormData(form); const db = getSupabase(); if (!db) { setError('Connect Supabase to save Google places to a trip.'); return; }
       setBusy(true); setError(''); setNotice('');
       try {
         const { data, error } = await db.from('google_trip_stops').insert({ trip_id: tripId, place_id: selected.id, label: String(fields.get('label')).trim(), day: Number(fields.get('day')) }).select('id,place_id,label,day').single();
-        if (error) throw new Error(error.code === '23505' ? 'This place is already in your trip.' : 'Could not save this stop. Check the migration and trip length, then retry.');
+        if (error) {
+          const message = error.code === '23505' ? 'This place is already in your trip.'
+            : ['42P01', 'PGRST205'].includes(error.code) ? 'Trip saving is not set up yet. Run migration 202612010002_google_places.sql in Supabase, then reload.'
+            : error.code === '42501' ? 'This trip is not accessible to your current session. Reload the page and select a trip you own.'
+            : error.code === '23514' ? 'Check the activity name and day, then retry.'
+            : 'Could not save this stop. Please retry. If it continues, check your connection and Supabase setup.';
+          throw new Error(message);
+        }
         setSaved(current => [...current, data]); setDetails(current => ({ ...current, [selected.id]: selected })); setNotice('Google stop saved to this trip.'); form.reset();
       } catch (e) { setError(e instanceof Error ? e.message : 'Could not save stop.'); } finally { setBusy(false); }
-    }}><label>Your activity name<input name="label" placeholder="e.g. Morning history walk" required maxLength={120} /></label><label>Day<select name="day">{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label><button className="primary" disabled={busy || saved.length >= 100}>Add Google stop to trip</button></form> : <p>Create or open a trip in Trips to save this place.</p>}</div>}
+    }}><label>Your activity name<input name="label" placeholder="e.g. Morning history walk" required pattern=".*\S.*" maxLength={120} /></label><label>Day<select name="day">{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label><button className="primary" disabled={busy || saved.length >= 100}>Add Google stop to trip</button></form> : <p>Create or open a trip in Trips to save this place.</p>}</div>}
     {tripId && !wishlistOnly && <><h3>Your Google stops</h3><p className="muted">Choose a day for each stop. These are separate from the sample itinerary preview; no automatic routing or AI scheduling yet.</p>{!saved.length && <p>No Google stops saved yet.</p>}<ul className="selected-list">{saved.map(s => <li key={s.id}><div><strong>{s.label}</strong><small> · Day {s.day}{s.day > days ? ' — outside current trip length' : ''}</small>{details[s.place_id] && <><p>{details[s.place_id].name} · {details[s.place_id].address}</p><p>{details[s.place_id].description || 'No description available'}</p></>}<div className="card-actions"><button disabled={busy} onClick={() => void refresh(s)}>{showMap ? 'Show on map' : 'Load place details'}</button><a href={googlePlaceLink(s.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a><button disabled={busy} onClick={async () => {
       const db = getSupabase(); if (!db) return; setBusy(true); setError('');
       try { const { error } = await db.from('google_trip_stops').delete().eq('id', s.id).eq('trip_id', tripId!); if (error) throw error; setSaved(current => current.filter(stop => stop.id !== s.id)); setDetails(current => { const next = { ...current }; delete next[s.place_id]; return next; }); setResults(current => current.filter(p => p.id !== s.place_id)); if (selected?.id === s.place_id) setSelected(undefined); }
