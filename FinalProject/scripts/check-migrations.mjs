@@ -21,7 +21,7 @@ try {
   `);
   const folder = new URL('../supabase/', import.meta.url);
   const migrations = (await readdir(new URL('migrations/', folder))).filter(f => f.endsWith('.sql')).sort();
-  for (const file of [...migrations.map(f => `migrations/${f}`), 'seed.sql', 'tests/authorization.sql', 'tests/connected_planner.sql', 'tests/google_places.sql']) {
+  for (const file of [...migrations.map(f => `migrations/${f}`), 'seed.sql', 'tests/authorization.sql', 'tests/connected_planner.sql', 'tests/google_places.sql', 'tests/google_wishlist.sql']) {
     await db.exec(await readFile(new URL(file, folder), 'utf8'));
     console.log(`PASS ${file}`);
   }

@@ -19,7 +19,8 @@ export async function GET(request: Request) {
     const limit = await db.rpc('claim_google_search');
     if (limit.error) return reply({ error: 'Apply the Google places migration in Supabase to enable search.' }, 503);
     if (!limit.data) return reply({ error: 'Google search limit reached. Try again later.' }, 429);
-    const fields = 'id,displayName,formattedAddress,location';
+    // editorialSummary upgrades these requests to Enterprise + Atmosphere billing.
+    const fields = 'id,displayName,formattedAddress,location,editorialSummary';
     const response = await fetch(id ? `https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en` : 'https://places.googleapis.com/v1/places:searchText', {
       method: id ? 'GET' : 'POST',
       headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': id ? fields : fields.split(',').map(f => `places.${f}`).join(','), 'Content-Type': 'application/json' },

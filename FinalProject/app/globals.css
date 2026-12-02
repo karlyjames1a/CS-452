@@ -10,3 +10,5 @@
 .google-places .selected-list li { align-items: flex-start; }
 .google-places .card-actions { flex-wrap: wrap; gap: 12px; }
 .google-places a { color: #246347; }
+
+.google-cards{margin-bottom:24px}.google-cards .place{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.google-cards .place-body{display:flex;flex:1;flex-direction:column}.google-cards .google-card-title{font-size:18px;font-weight:600;margin:12px 0 6px}.google-cards .card-actions{margin-top:auto;padding-top:16px}.google-cards .place-body>a{font-size:11px;margin:0 0 20px}.google-cards .place-art{flex-shrink:0}.trip-content .google-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
