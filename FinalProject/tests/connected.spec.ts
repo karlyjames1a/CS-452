@@ -76,3 +76,40 @@ test('Korean search helper previews and submits the query, preserves pagination,
   await expect(page.getByRole('status').filter({ hasText: 'Results for “Mokpo trip”' })).toBeVisible();
   expect(queries).toEqual(['목포 여행', '목포 여행', 'Mokpo trip']);
 });
+
+for (const operation of ['get_planner_state', 'save_planner_state']) {
+  test(`expired JWT refreshes the same account and retries ${operation} once`, async ({ page }) => {
+    let attempts = 0;
+    let refreshes = 0;
+    await page.route('**/auth/v1/token?grant_type=refresh_token', async route => {
+      refreshes++;
+      await route.fallback();
+    });
+    await page.route(`**/rest/v1/rpc/${operation}`, async route => {
+      attempts++;
+      if (attempts === 1) await route.fulfill({ status: 401, json: { code: 'PGRST303', message: 'JWT expired' } });
+      else await route.fallback();
+    });
+    await page.goto('/');
+    await page.getByLabel('What should we call you?').fill('SessionReader');
+    await page.getByRole('button', { name: /Start exploring/ }).click();
+    await expect(page.getByText('Saved to your private account', { exact: false })).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(refreshes).toBe(1);
+  });
+}
+
+test('repeated expired JWT stops after one refresh and offers recovery', async ({ page }) => {
+  let attempts = 0;
+  let refreshes = 0;
+  await page.route('**/auth/v1/token?grant_type=refresh_token', async route => { refreshes++; await route.fallback(); });
+  await page.route('**/rest/v1/rpc/get_planner_state', async route => {
+    attempts++;
+    await route.fulfill({ status: 401, json: { code: 'PGRST303', message: 'JWT expired' } });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('alert').filter({ hasText: 'Your session could not be refreshed' })).toBeVisible();
+  expect(attempts).toBe(2);
+  expect(refreshes).toBe(1);
+  await expect(page.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+});

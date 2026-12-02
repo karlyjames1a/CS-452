@@ -1,5 +1,6 @@
 import type { Trip } from './planner';
 import { getSupabase } from './supabase';
+import type { SupabaseClient } from '@supabase/supabase-js';
 export type Store = { username: string; wishlist: string[]; trips: Trip[] };
 export type CloudState = { version: number; tripRevisions: Record<string, number>; state: Store };
 const aliases = ['hanok', 'gyeonggi', 'nambu', 'omokdae', 'deokjin', 'jaman'];
@@ -25,6 +26,23 @@ function explain(error: { code?: string; message: string }) {
   if (['PGRST202', '42703'].includes(error.code ?? '')) return new Error('Cloud setup is incomplete. Run migration 202612010001_connected_planner.sql in Supabase.');
   return new Error('Could not connect or save to Supabase. Check your connection and cloud setup, then retry.');
 }
+const sessionRecoveryMessage = 'Your session could not be refreshed. Retry connection. Keep this browser’s saved data to preserve access to your account.';
+async function plannerRpc(db: SupabaseClient, name: string, args?: Record<string, unknown>) {
+  let result = await db.rpc(name, args);
+  // PostgREST can reject a token that the browser still considers current.
+  // Refresh the existing account and retry once; never replace it with a new user.
+  if (result.error?.code === 'PGRST303' && /expired/i.test(result.error.message)) {
+    const previous = await db.auth.getSession();
+    if (previous.error || !previous.data.session) throw new Error(sessionRecoveryMessage);
+    const refreshed = await db.auth.refreshSession();
+    if (refreshed.error || !refreshed.data.session || refreshed.data.session.user.id !== previous.data.session.user.id) {
+      throw new Error(sessionRecoveryMessage);
+    }
+    result = await db.rpc(name, args);
+    if (result.error?.code === 'PGRST303') throw new Error(sessionRecoveryMessage);
+  }
+  return result;
+}
 export async function connectCloud(): Promise<CloudState | null> {
   const db = getSupabase();
   if (!db) return null;
@@ -34,14 +52,14 @@ export async function connectCloud(): Promise<CloudState | null> {
     const result = await db.auth.signInAnonymously();
     if (result.error) throw new Error('Could not start a private session. Enable anonymous sign-ins in Supabase Authentication and try again.');
   }
-  const { data, error } = await db.rpc('get_planner_state');
+  const { data, error } = await plannerRpc(db, 'get_planner_state');
   if (error) throw explain(error);
   return { ...data, state: convert(data.state, false) };
 }
 export async function persistCloud(next: Store, cloud: CloudState): Promise<CloudState> {
   const db = getSupabase();
   if (!db) throw new Error('Supabase is not configured.');
-  const { data, error } = await db.rpc('save_planner_state', { payload: convert(next, true), expected_version: cloud.version, expected_trip_revisions: cloud.tripRevisions });
+  const { data, error } = await plannerRpc(db, 'save_planner_state', { payload: convert(next, true), expected_version: cloud.version, expected_trip_revisions: cloud.tripRevisions });
   if (error) throw explain(error);
   return { ...data, state: convert(data.state, false) };
 }
