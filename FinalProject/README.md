@@ -64,3 +64,11 @@ Use `FinalProject` as Root Directory, Next.js as framework, and default build se
 - 2026-11-28: initial discovery, collections, trip settings, scheduler, responsive styles, and tests.
 - 2026-11-29: normalized database schema, invitations, RLS, demo seed, and authorization checks.
 - 2026-12-01: Bom Voyage branding, private cloud persistence, transactional schedule saves, authenticated Daum Blog Search, and offline/mocked regression checks. No hosted database changes made by the implementation tools. Actual hours should be recorded by the project owner.
+
+## Google places and maps
+
+Apply `supabase/migrations/202612010002_google_places.sql` after the connected planner migration. Optionally run `supabase/tests/google_places.sql` (rolls back test fixtures). Add `GOOGLE_PLACES_API_KEY` for server-side Places API (New) requests and `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` for the browser Maps JavaScript API to `.env` and Vercel. Restart/rebuild after changing public variables. A Google Maps demo key supports local prototyping with both APIs; it is not intended for production. Production browser keys should be separate, restricted to Maps JavaScript API and your site origins, including localhost for development. Never put a production server key in the public variable.
+
+Discover has manual place-name/city search with up to five results. Trips has search, Google result markers, a confirmation step, and saved Google stops with your own activity label and day. Google stops are separate from the six-place sample scheduler. Only Google place IDs and user-written labels/day assignments are stored in Supabase; Google names, addresses, and coordinates remain in component memory and are fetched again with **Show on map**. No Google data is sent to AI or Kakao. Google stops are owner-only, even for shared trips. No route durations or automatic AI scheduling are included. Shortening a trip flags Google stops outside its length; remove and re-add them to assign another day.
+
+The database caps combined search/detail calls at 20/user/minute, 100/project/rolling day, and 4,000/project/32-day window. Provider failures count. These app limits are not a Google billing guarantee; other clients, API fields, map loads, quota resets, and provider pricing apply separately. Configure provider restrictions and quotas before public deployment.

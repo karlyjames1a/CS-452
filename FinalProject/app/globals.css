@@ -3,3 +3,10 @@
 .detail::backdrop{background:#14291d66}
 
 .app-shell{border:0;padding:0;margin:0;min-width:0}.blog-search{padding-bottom:40px;margin-bottom:40px;border-bottom:1px solid var(--line)}.blog-form{display:flex;align-items:end;gap:14px;max-width:680px}.blog-form label{flex:1}.blog-form .primary{width:auto;white-space:nowrap;margin:0}.blog-results{display:grid;gap:14px;margin:20px 0}.blog-result{padding:20px;border:1px solid var(--line);border-radius:10px;background:white;overflow-wrap:anywhere}.blog-result h3{margin:0 0 12px}.blog-result p{line-height:1.8}.blog-result small{color:var(--muted)}@media(max-width:650px){.blog-form{align-items:stretch;flex-direction:column}.blog-form .primary{align-self:start}}
+
+.google-map { width: 100%; height: 360px; margin: 24px 0; border-radius: 16px; background: #edf3ed; }
+.google-places { min-width: 0; }
+.google-places .panel { margin: 20px 0; }
+.google-places .selected-list li { align-items: flex-start; }
+.google-places .card-actions { flex-wrap: wrap; gap: 12px; }
+.google-places a { color: #246347; }

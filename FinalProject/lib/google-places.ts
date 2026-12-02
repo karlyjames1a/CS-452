@@ -1,0 +1,11 @@
+export type GooglePlace = { id: string; name: string; address: string; lat: number; lng: number };
+export function normalizeGooglePlace(value: unknown): GooglePlace | null {
+  const p = value as { id?: unknown; displayName?: { text?: unknown }; formattedAddress?: unknown; location?: { latitude?: unknown; longitude?: unknown } } | null;
+  if (!p || typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(p.id) || typeof p.displayName?.text !== 'string' || typeof p.formattedAddress !== 'string') return null;
+  const lat = p.location?.latitude, lng = p.location?.longitude;
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || Math.abs(lat) > 90 || typeof lng !== 'number' || !Number.isFinite(lng) || Math.abs(lng) > 180) return null;
+  return { id: p.id, name: p.displayName.text, address: p.formattedAddress, lat, lng };
+}
+export function googlePlaceLink(id: string) {
+  return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: 'Place', query_place_id: id })}`;
+}
