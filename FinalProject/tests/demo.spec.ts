@@ -10,7 +10,7 @@ test('username entry works with no trips, including after reload and deleting th
   await expect(page.getByRole('heading', { name: /next adventure/ })).toBeVisible();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your next trip starts here' })).toBeVisible();
-  await page.getByLabel('New Jeonju trip').fill('Temporary trip');
+  await page.getByLabel('New trip').fill('Temporary trip');
   await page.getByRole('button', { name: '+ Create trip', exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Delete trip', exact: true }).click();
@@ -22,10 +22,10 @@ test('a visitor can collect a place, save a trip itinerary, and return after ref
   await page.getByLabel('What should we call you?').fill('Alex');
   await page.getByRole('button', { name: /Start exploring/ }).click();
   await expect(page.getByRole('heading', { name: /next adventure/ })).toBeVisible();
-  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Jeonju Hanok Village', exact: true }) });
+  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Hanok Village', exact: true }) });
   await card.getByRole('button', { name: '♡ Save', exact: true }).click();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
-  await page.getByLabel('New Jeonju trip').fill('Jeonju weekend');
+  await page.getByLabel('New trip').fill('Jeonju weekend');
   await page.getByRole('button', { name: '+ Create trip', exact: true }).click();
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await card.getByRole('button', { name: '+ Add to trip', exact: true }).click();
@@ -43,7 +43,7 @@ test('a visitor can collect a place, save a trip itinerary, and return after ref
   await expect(page.getByRole('heading', { name: 'Saved itinerary' })).toBeVisible();
   await expect(page.getByText(/Removed from schedule/)).toBeVisible();
   await page.getByRole('button', { name: /Wishlist/ }).click();
-  await expect(page.getByRole('button', { name: 'Jeonju Hanok Village', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hanok Village', exact: true })).toBeVisible();
 });
 test('mobile discovery stays within the viewport and place details are keyboard dismissible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -51,7 +51,7 @@ test('mobile discovery stays within the viewport and place details are keyboard 
   await page.getByLabel('What should we call you?').fill('Sam');
   await page.getByRole('button', { name: /Start exploring/ }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Jeonju Hanok Village', exact: true }).click();
+  await page.getByRole('button', { name: 'Hanok Village', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

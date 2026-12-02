@@ -20,7 +20,7 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await page.getByLabel('What should we call you?').fill('MapsReader');
   await page.getByRole('button', { name: /Start exploring/ }).click();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
-  await page.getByLabel('New Jeonju trip').fill('My map trip');
+  await page.getByLabel('New trip').fill('My map trip');
   await page.getByRole('button', { name: /Create trip/ }).click();
   await page.getByLabel('Place name and city').fill('Shrine, Jeonju');
   await page.getByRole('button', { name: 'Search Google places' }).click();
