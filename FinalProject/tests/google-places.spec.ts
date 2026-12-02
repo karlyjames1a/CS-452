@@ -38,10 +38,13 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.getByRole('status').filter({ hasText: 'Google stop saved' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Find your place' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Your Google stops' })).toHaveCount(0);
+  await expect(page.locator('.google-map')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(page.getByText('Morning history walk', { exact: true })).toBeVisible();
   await expect(page.getByText(place.address, { exact: true })).toHaveCount(0);
-  await expect(page.locator('.google-map')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Load place details' }).click();
+  await page.getByRole('button', { name: 'Show on map', exact: true }).click();
   await expect(page.getByText(`${place.name} · ${place.address}`, { exact: true })).toBeVisible();
   await expect(page.getByText(description, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove Morning history walk' }).click();
@@ -99,7 +102,7 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await expect(page.getByText('Google stop saved to this trip.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove My garden afternoon', exact: true }).click();
   await expect(page.getByText(/No Google places saved yet/)).toBeVisible();
-  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(page.getByText('Garden visit', { exact: true })).toBeVisible();
 });
 
