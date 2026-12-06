@@ -1,5 +1,5 @@
 import { paceConfig, places as samplePlaces, type Schedule, type Trip } from './planner.ts';
-export type ItineraryPlace = { id: string; label: string; minutes?: number };
+export type ItineraryPlace = { id: string; label: string; minutes?: number; place_id?: string; use_place_title?: boolean; category_id?: string; category?: string };
 // Derive day assignments from saved user labels and trip settings. Provider data
 // and the legacy google_trip_stops.day field are not used for scheduling.
 export function assignPlaceDays<T extends ItineraryPlace>(places: T[], days: number, pace: Trip['pace']) {
@@ -23,7 +23,7 @@ export function combinedItineraryPlaces(trip: Trip, googlePlaces: ItineraryPlace
     ...googlePlaces.map(p => ({ ...p, id: `google:${p.id}`, originalId: p.id, source: 'google' as const })),
     ...[...new Set(trip.selected)].map(id => {
       const p = samplePlaces.find(p => p.id === id);
-      return { id: `sample:${id}`, originalId: id, label: p?.name ?? id, minutes: p?.minutes ?? 90, source: 'sample' as const };
+      return { id: `sample:${id}`, originalId: id, label: p?.name ?? id, minutes: p?.minutes ?? 90, source: 'sample' as const, category: p?.category, category_id: undefined, use_place_title: false, place_id: undefined };
     }),
   ];
 }

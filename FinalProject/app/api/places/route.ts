@@ -5,6 +5,7 @@ const reply = (body: unknown, status = 200) => Response.json(body, { status, hea
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
+  const titleOnly = !!id && url.searchParams.get('titleOnly') === '1';
   const q = url.searchParams.get('q')?.trim() ?? '';
   if (id ? !/^[A-Za-z0-9_-]{1,255}$/.test(id) : q.length < 2 || q.length > 160) return reply({ error: 'Enter a place name and city (2–160 characters).' }, 400);
   const key = process.env.GOOGLE_PLACES_API_KEY;
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     if (limit.error) return reply({ error: 'Apply the Google places migration in Supabase to enable search.' }, 503);
     if (!limit.data) return reply({ error: 'Google search limit reached. Try again later.' }, 429);
     // editorialSummary upgrades these requests to Enterprise + Atmosphere billing.
-    const fields = 'id,displayName,formattedAddress,location,editorialSummary';
+    const fields = titleOnly ? 'id,displayName' : 'id,displayName,formattedAddress,location,editorialSummary';
     const response = await fetch(id ? `https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en` : 'https://places.googleapis.com/v1/places:searchText', {
       method: id ? 'GET' : 'POST',
       headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': id ? fields : fields.split(',').map(f => `places.${f}`).join(','), 'Content-Type': 'application/json' },
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
     });
     if (!response.ok) return reply({ error: response.status === 429 ? 'Google quota reached. Try again tomorrow.' : 'Google could not load these places. Check the key and API settings if this continues.' }, response.status === 429 ? 429 : 502);
     const body = await response.json();
+    if (titleOnly) return reply({ results: typeof body.displayName?.text === 'string' ? [{ id: body.id, name: body.displayName.text }] : [] });
     return reply({ results: (id ? [body] : body.places ?? []).map(normalizeGooglePlace).filter(Boolean) });
   } catch { return reply({ error: 'Place search could not finish. Please retry.' }, 502); }
 }

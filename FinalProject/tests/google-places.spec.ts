@@ -10,11 +10,11 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
     const method = route.request().method();
     if (method === 'POST') {
       const body = route.request().postDataJSON();
-      expect(Object.keys(body).sort()).toEqual(['day', 'label', 'place_id', 'trip_id']);
+      expect(Object.keys(body).sort()).toEqual(['category_id', 'day', 'label', 'place_id', 'trip_id', 'use_place_title']);
       expect(body.place_id).toBe(place.id);
       const stop = { ...body, id: 'saved-stop' }; stops = [stop];
       await route.fulfill({ json: stop });
-    } else if (method === 'DELETE') { stops = []; await route.fulfill({ status: 204 }); }
+    } else if (method === 'DELETE') { stops = []; await route.fulfill({ json: [{ id: 'saved-stop' }] }); }
     else await route.fulfill({ json: stops });
   });
   await page.goto('/');
@@ -34,40 +34,48 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toContainText('My map trip');
   await expect(page.getByLabel('Day', { exact: true })).toHaveCount(0);
-  await page.getByLabel('Your activity name').fill('Morning history walk');
+  await expect(page.getByLabel('Your activity name')).toHaveCount(0);
+  await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Food' });
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Google stop saved' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Added to My map trip' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Find your place' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Your Google stops' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Your place itinerary' })).toContainText('Morning history walk');
+  await expect(page.getByRole('region', { name: 'Your place itinerary' })).toContainText('A Korean shrine');
+  await expect(page.locator('.trip-items')).toContainText('Food');
   const previewButton = page.getByRole('button', { name: 'Create itinerary preview ↗' });
   await expect(previewButton).toBeEnabled();
   await previewButton.click();
   await expect(page.getByRole('heading', { name: 'Itinerary preview', exact: true })).toBeVisible();
-  await expect(page.locator('.stop').filter({ hasText: 'Morning history walk' })).toContainText('09:00');
+  await expect(page.locator('.stop').filter({ hasText: 'A Korean shrine' })).toContainText('09:00');
   await page.getByRole('button', { name: 'Save itinerary', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
-  await expect(page.locator('.stop').filter({ hasText: 'Morning history walk' })).toContainText('09:00');
+  await expect(page.locator('.stop').filter({ hasText: 'A Korean shrine' })).toContainText('09:00');
 
   await expect(page.locator('.google-map')).toHaveCount(0);
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
-  await expect(page.getByText('Morning history walk', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your Google stops' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove A Korean shrine' })).toHaveCount(0);
+  await expect(page.getByLabel('Place name and city')).toBeVisible();
   await expect(page.getByText(place.address, { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show on map', exact: true }).click();
-  await expect(page.getByText(`${place.name} · ${place.address}`, { exact: true })).toBeVisible();
-  await expect(page.getByText(description, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Remove Morning history walk' }).click();
-  await expect(page.getByText('No Google stops saved yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Remove A Korean shrine' }).click();
+  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toBeDisabled();
 });
 
 test('Google wishlist saves without a trip, survives reload, adds to a trip and removes independently', async ({ page }) => {
   const place = { id: 'wishlist_place', name: 'Provider place name', address: 'South Korea', lat: 37.5, lng: 127, description: 'A peaceful garden.' };
-  await page.route('**/api/places?*', route => route.fulfill({ json: { results: [place] } }));
+  let providerCalls = 0;
+  let providerBlocked = false;
+  await page.route('**/api/places?*', route => {
+    providerCalls++;
+    return providerBlocked ? route.fulfill({ status: 429, json: { error: 'Quota reached' } }) : route.fulfill({ json: { results: [place] } });
+  });
   let wishlist: object[] = [];
   let stops: object[] = [];
   await page.route('**/rest/v1/google_wishlist_items?*', async route => {
@@ -84,7 +92,9 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
       expect(body.place_id).toBe(place.id);
-      expect(body.label).toBe('Garden visit');
+      expect(body.label).toBe('My garden afternoon');
+      expect(body.use_place_title).toBe(true);
+      expect(body.category_id).toBe('30000000-0000-4000-8000-000000000003');
       stops = [{ id: 'stop-1', ...body }]; await route.fulfill({ json: stops[0] });
     } else await route.fulfill({ json: stops });
   });
@@ -110,14 +120,22 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await page.getByRole('button', { name: /Create trip/ }).click();
   await expect(page.getByRole('heading', { name: 'Garden trip', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Wishlist', exact: true }).click();
+  providerBlocked = true;
+  const callsBeforeAdd = providerCalls;
+  await page.getByLabel('Category for My garden afternoon').selectOption({ label: 'Food' });
   await page.locator('.google-cards').getByRole('button', { name: '+ Add to trip', exact: true }).click();
-  await page.getByLabel('Your activity name').fill('Garden visit');
-  await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
-  await expect(page.getByText('Google stop saved to this trip.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '✓ Added to trip', exact: true })).toBeDisabled();
+  await expect(page.getByRole('status')).toContainText('Added to Garden trip');
+  await expect(page.getByRole('region', { name: 'Add selected place to trip' })).toHaveCount(0);
+  expect(providerCalls).toBe(callsBeforeAdd);
   await page.getByRole('button', { name: 'Remove My garden afternoon', exact: true }).click();
   await expect(page.getByText(/No Google places saved yet/)).toBeVisible();
-  await page.getByRole('button', { name: 'Discover', exact: true }).click();
-  await expect(page.getByText('Garden visit', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.locator('.stop')).toContainText('My garden afternoon');
+  await expect(page.locator('.trip-items')).toContainText('Food');
+  await page.reload();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.locator('.stop')).toContainText('My garden afternoon');
 });
 
 
@@ -130,7 +148,8 @@ test('trip selection preserves the chosen Google place and a failed save can be 
     if (fail) return route.fulfill({ status: 403, json: { code: '42501', message: 'RLS denied' } });
     const body = route.request().postDataJSON();
     expect(body.trip_id).toBe(secondTrip);
-    expect(body.label).toBe('My garden walk');
+    expect(body.label).toBe('Saved place');
+    expect(body.category_id).toBe('30000000-0000-4000-8000-000000000003');
     await route.fulfill({ json: { id: 'stop', ...body } });
   });
   await page.goto('/');
@@ -150,15 +169,15 @@ test('trip selection preserves the chosen Google place and a failed save can be 
   await page.locator('.google-cards').getByRole('button', { name: '+ Add to trip', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Add selected place to trip' });
   await expect(panel).toBeFocused();
-  await page.getByLabel('Your activity name').fill('My garden walk');
+  await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Food' });
   await page.getByLabel('Add places to').selectOption(secondTrip);
   await expect(panel).toContainText('Second trip');
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(panel.getByRole('alert')).toContainText('not accessible to your current session');
-  await expect(page.getByLabel('Your activity name')).toHaveValue('My garden walk');
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('30000000-0000-4000-8000-000000000003');
   fail = false;
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Google stop saved to this trip.');
+  await expect(panel.getByRole('status')).toHaveText('Added to Second trip. Open Trips to see it in your itinerary.');
 });
 
 test('Discover keeps Google and blog searches across Trips and Wishlist without repeating provider requests', async ({ page }) => {
@@ -253,4 +272,54 @@ test('Google and sample places share one preview and one daily time budget', asy
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.locator('.stop')).toHaveCount(3);
   await expect(page.locator('.stop').filter({ hasText: 'Hanok Village' })).toContainText('15:20 finish');
+});
+
+test('trip items support editing, cancel, failed save, reload and removal', async ({ page }) => {
+  let stop = { id: 'editable-stop', label: 'Lunch', minutes: 90 };
+  let removed = false;
+  let rejectSave = true;
+  await page.route('**/rest/v1/google_trip_stops?*', async route => {
+    const request = route.request();
+    if (request.method() === 'PATCH') {
+      expect(request.url()).toContain('id=eq.editable-stop');
+      expect(request.url()).toContain('trip_id=eq.');
+      expect(request.postDataJSON()).toEqual({ label: 'Lunch and a walk', minutes: 150, category_id: '30000000-0000-4000-8000-000000000003' });
+      if (rejectSave) {
+        rejectSave = false;
+        await route.fulfill({ status: 403, json: { message: 'Denied' } });
+      } else {
+        stop = { ...stop, ...request.postDataJSON() };
+        await route.fulfill({ json: [{ id: stop.id }] });
+      }
+    } else if (request.method() === 'DELETE') {
+      removed = true; await route.fulfill({ json: [{ id: stop.id }] });
+    } else await route.fulfill({ json: removed ? [] : [stop] });
+  });
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('TripEditor');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByLabel('New trip').fill('Editable trip');
+  await page.getByRole('button', { name: /Create trip/ }).click();
+  await page.getByRole('button', { name: 'Edit Lunch', exact: true }).click();
+  await page.getByLabel('Activity name', { exact: true }).fill('Discard this');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('.stop')).toContainText('Lunch');
+  await page.getByRole('button', { name: 'Edit Lunch', exact: true }).click();
+  await page.getByLabel('Activity name', { exact: true }).fill('Lunch and a walk');
+  await page.getByLabel('Visit duration (minutes)').fill('150');
+  await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Food' });
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not save this change');
+  await expect(page.getByLabel('Activity name', { exact: true })).toHaveValue('Lunch and a walk');
+  await expect(page.locator('.stop')).toContainText('90 min visit');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.locator('.stop')).toContainText('Lunch and a walk');
+  await expect(page.locator('.stop')).toContainText('150 min visit · 11:30 finish');
+  await page.reload();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.locator('.stop')).toContainText('150 min visit · 11:30 finish');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Remove Lunch and a walk', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toBeDisabled();
 });

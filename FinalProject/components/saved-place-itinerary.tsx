@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { getSupabase } from '../lib/supabase';
 import { clock, dateFor, paceConfig, type Schedule, type Trip } from '../lib/planner';
 import { combinedItineraryPlaces, planTripPlaces, sampleSchedule, type ItineraryPlace } from '../lib/saved-place-itinerary';
+import { useTripCategories } from '../lib/trip-categories';
+import { usePlaceTitles } from '../lib/place-titles';
+import { googlePlaceLink } from '../lib/google-places';
 export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
   trip: Trip;
   onSave: (schedule: Schedule) => Promise<boolean>;
@@ -12,12 +15,18 @@ export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [preview, setPreview] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [notice, setNotice] = useState('');
+  const { categories, categoriesError } = useTripCategories();
+  const { titles, titlesFailed, retryTitles } = usePlaceTitles((googlePlaces ?? []).filter(p => p.use_place_title && p.place_id).map(p => p.place_id!));
   useEffect(() => {
     let live = true;
     setGooglePlaces(null); setError(false);
     const db = getSupabase();
     if (!db) { setGooglePlaces([]); return; }
-    void db.from('google_trip_stops').select('id,label').eq('trip_id', trip.id).order('created_at').order('id').then(({ data, error }) => {
+    void db.from('google_trip_stops').select('id,place_id,label,minutes,category_id,use_place_title').eq('trip_id', trip.id).order('created_at').order('id').then(({ data, error }) => {
       if (live) { if (error) setError(true); else setGooglePlaces(data ?? []); }
     });
     return () => { live = false; };
@@ -26,16 +35,66 @@ export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
   useEffect(() => { setPreview(false); }, [trip.days, trip.pace, trip.start, selectionKey]);
   if (error) return <p role="alert">Saved places could not load. <button onClick={() => setRetry(n => n + 1)}>Retry itinerary</button></p>;
   if (!googlePlaces) return <p role="status">Loading your itinerary…</p>;
-  const selected = combinedItineraryPlaces(trip, googlePlaces);
-  const plan = planTripPlaces(trip, googlePlaces, !preview);
+  const displayPlaces = googlePlaces.map(p => ({ ...p,
+    label: p.use_place_title ? titles[p.place_id!] ?? (p.label === 'Saved place' ? 'Saved place (title unavailable)' : p.label) : p.label,
+    category: categories.find(c => c.id === p.category_id)?.name_en ?? 'Other',
+  }));
+  const selected = combinedItineraryPlaces(trip, displayPlaces);
+  const plan = planTripPlaces(trip, displayPlaces, !preview);
   const projection = sampleSchedule(plan);
+  async function changePlace(id: string, changes?: { label?: string; minutes: number; category_id: string }) {
+    const db = getSupabase();
+    if (!db || busy) return;
+    setBusy(true); setEditError(''); setNotice('');
+    try {
+      const query = changes
+        ? db.from('google_trip_stops').update(changes)
+        : db.from('google_trip_stops').delete();
+      const { data, error } = await query.eq('id', id).eq('trip_id', trip.id).select('id');
+      if (error || data?.length !== 1) throw new Error('save failed');
+      setGooglePlaces(current => changes ? current!.map(p => p.id === id ? { ...p, ...changes } : p) : current!.filter(p => p.id !== id));
+      setEditing(null); setPreview(false);
+      setNotice(changes ? 'Item updated. Your itinerary has been recalculated.' : 'Item removed from this trip.');
+    } catch {
+      setEditError('Could not save this change. Your item has been kept. Try again.');
+    } finally { setBusy(false); }
+  }
   return <section aria-label="Your place itinerary">
     <h3>Selected places <span className="count">{selected.length}</span></h3>
     {!selected.length && <p className="muted">Add places from Discover or Wishlist to start planning.</p>}
-    <ul className="selected-list">{selected.map(place => <li key={place.id}><span>{place.label}</span>{place.source === 'sample' && <button aria-label={`Remove ${place.label}`} onClick={() => onRemoveSample(place.originalId)}>×</button>}</li>)}</ul>
-    <button className="primary" disabled={!selected.length} onClick={() => setPreview(true)}>Create itinerary preview ↗</button>
-    {(selected.length > 0 || trip.schedule) && <div className="schedule"><div className="section-title"><h3>{preview ? 'Itinerary preview' : trip.schedule ? 'Saved itinerary' : 'Your itinerary'}</h3>{preview && <button className="primary" onClick={async () => { if (await onSave(projection)) setPreview(false); }}>Save itinerary</button>}</div>
-      <p className="muted">Days are assigned automatically from your saved places, trip length, and pace. Google visits assume 90 minutes. Travel uses a fixed 20-minute allowance plus a pace buffer. Check actual routes and opening hours before traveling.</p>
+    {editError && <p role="alert">{editError}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {titlesFailed && <p role="alert">Some place titles could not load. Your saved places are still in the itinerary. <button onClick={retryTitles}>Retry place titles</button></p>}
+    <ul className="selected-list trip-items">{selected.map(place => <li key={place.id}>
+      {editing === place.id ? <form aria-label={`Edit ${place.label}`} onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const label = String(fields.get('label') ?? '').trim();
+        const minutes = Number(fields.get('minutes'));
+        const category_id = String(fields.get('category_id') ?? '');
+        if ((!place.use_place_title && (!label || label.length > 120)) || !categories.some(c => c.id === category_id) || !Number.isInteger(minutes) || minutes < 1 || minutes > 540) {
+          setEditError('Choose a category, enter a valid name if needed, and a whole number of minutes between 1 and 540.'); return;
+        }
+        void changePlace(place.originalId, { ...(!place.use_place_title ? { label } : {}), minutes, category_id });
+      }}>
+        <fieldset disabled={busy}>
+          {!place.use_place_title && <label>Activity name<input name="label" defaultValue={place.label} required maxLength={120} autoFocus /></label>}
+          <label>Category<select name="category_id" defaultValue={place.category_id ?? categories.find(c => c.slug === 'other')?.id ?? ''} required><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>
+          {categoriesError && <p role="alert">Categories could not load. Reload to try again.</p>}
+          <label>Visit duration (minutes)<input name="minutes" type="number" defaultValue={place.minutes ?? 90} required min={1} max={540} step={1} /></label>
+          <div className="trip-item-actions"><button type="submit" className="primary">{busy ? 'Saving…' : 'Save changes'}</button><button type="button" onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div>
+        </fieldset>
+      </form> : <><span>{place.label}<small className="muted"> · {place.category}{place.source === 'google' && ` · ${place.minutes ?? 90} min`}</small>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}</span><div className="trip-item-actions">
+        {place.source === 'google' && <button disabled={busy} aria-label={`Edit ${place.label}`} onClick={() => { setEditing(place.id); setEditError(''); setNotice(''); }}>Edit</button>}
+        <button disabled={busy} aria-label={`Remove ${place.label}`} onClick={() => {
+          if (place.source === 'sample') onRemoveSample(place.originalId);
+          else if (window.confirm(`Remove ${place.label} from this trip?`)) void changePlace(place.originalId);
+        }}>Remove</button>
+      </div></>}
+    </li>)}</ul>
+    <button className="primary" disabled={!selected.length || busy || editing !== null} onClick={() => setPreview(true)}>Create itinerary preview ↗</button>
+    {(selected.length > 0 || trip.schedule) && <div className="schedule"><div className="section-title"><h3>{preview ? 'Itinerary preview' : trip.schedule ? 'Saved itinerary' : 'Your itinerary'}</h3>{preview && <button className="primary" disabled={busy || editing !== null} onClick={async () => { if (await onSave(projection)) setPreview(false); }}>Save itinerary</button>}</div>
+      <p className="muted">Days are assigned automatically from your saved places, trip length, and pace. Google visits default to 90 minutes; use Edit to change the duration. Travel uses a fixed 20-minute allowance plus a pace buffer. Check actual routes and opening hours before traveling.</p>
       {trip.schedule?.review && !preview && <p className="notice">Your planning inputs changed. Review this itinerary or generate a new preview.</p>}
       {Array.from({ length: trip.days }, (_, index) => {
         let time = 540;
@@ -43,7 +102,7 @@ export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
         return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
           if (position) time += 20 + paceConfig[trip.pace].buffer;
           const start = time; time += place.duration;
-          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong><small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'}</small></div>{!preview && trip.schedule && place.source === 'sample' && <button aria-label="Remove from schedule" onClick={() => void onSave({ ...projection, stops: projection.stops.filter(s => s.placeId !== place.originalId), unscheduled: [...projection.unscheduled, { placeId: place.originalId, reason: 'Removed from schedule.' }] })}>×</button>}</div>;
+          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'}</small></div>{!preview && trip.schedule && place.source === 'sample' && <button aria-label="Remove from schedule" onClick={() => void onSave({ ...projection, stops: projection.stops.filter(s => s.placeId !== place.originalId), unscheduled: [...projection.unscheduled, { placeId: place.originalId, reason: 'Removed from schedule.' }] })}>×</button>}</div>;
         })}</section>;
       })}
       {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <p key={place.id}><strong>{place.label}</strong> · {place.reason}</p>)}</section>}

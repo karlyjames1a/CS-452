@@ -39,3 +39,14 @@ test('catalog removal survives reopening while a fresh preview can restore it', 
   assert.equal(planTripPlaces(trip, google, true).scheduled.length, 1);
   assert.equal(planTripPlaces(trip, google).scheduled.length, 2);
 });
+
+test('edited visit durations change the shared daily budget without losing places', () => {
+  const trip = { id: 'trip', title: 'Edited', days: 1, start: '', pace: 'Balanced' as const, selected: [] };
+  const google = [{ id: 'a', label: 'Long visit', minutes: 330 }, { id: 'b', label: 'Lunch', minutes: 90 }];
+  const plan = planTripPlaces(trip, google);
+  assert.deepEqual(plan.scheduled.map(p => [p.originalId, p.duration]), [['a', 330]]);
+  assert.deepEqual(plan.unscheduled.map(p => p.originalId), ['b']);
+  const shorter = planTripPlaces(trip, [{ ...google[0], minutes: 150 }, google[1]]);
+  assert.equal(shorter.scheduled.length, 2);
+  assert.equal(shorter.unscheduled.length, 0);
+});

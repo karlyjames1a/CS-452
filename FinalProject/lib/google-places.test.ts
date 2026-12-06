@@ -18,7 +18,8 @@ test('Google search authenticates, caps usage, supports ID refresh and hides pro
     assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'synthetic-secret');
     assert.equal(init?.cache, 'no-store');
     const fields = new Headers(init?.headers).get('X-Goog-FieldMask')?.split(',');
-    assert.ok(fields?.includes(url.includes('searchText') ? 'places.editorialSummary' : 'editorialSummary'));
+    if (mode === 'title') assert.deepEqual(fields, ['id', 'displayName']);
+    else assert.ok(fields?.includes(url.includes('searchText') ? 'places.editorialSummary' : 'editorialSummary'));
     if (mode === 'failure') return Response.json({ error: 'synthetic-secret' }, { status: 403 });
     return Response.json(url.includes('searchText') ? { places: [place] } : place);
   };
@@ -36,7 +37,9 @@ test('Google search authenticates, caps usage, supports ID refresh and hides pro
     assert.equal(normalizeGooglePlace({ ...place, editorialSummary: { text: 42 } })?.description, undefined);
     assert.equal(normalizeGooglePlace({ ...place, editorialSummary: { text: '  ' } })?.description, undefined);
     assert.equal((await (await GET(req('id=test_ID'))).json()).results[0].id, 'test_ID');
-    mode = 'quota'; assert.equal((await GET(req('q=Shrine'))).status, 429); assert.equal(calls, 2);
+    mode = 'title';
+    assert.deepEqual((await (await GET(req('id=test_ID&titleOnly=1'))).json()).results, [{ id: 'test_ID', name: 'Shrine' }]);
+    mode = 'quota'; assert.equal((await GET(req('q=Shrine'))).status, 429); assert.equal(calls, 3);
     mode = 'failure'; const failed = await GET(req('q=Shrine')); assert.equal(failed.status, 502); assert.ok(!(await failed.text()).includes('synthetic-secret'));
     assert.equal(normalizeGooglePlace({ ...place, location: { latitude: NaN, longitude: 127 } }), null);
   } finally { globalThis.fetch = original; names.forEach((n, i) => { if (previous[i] === undefined) delete process.env[n]; else process.env[n] = previous[i]; }); }
