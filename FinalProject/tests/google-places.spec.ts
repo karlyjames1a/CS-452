@@ -10,8 +10,9 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
     const method = route.request().method();
     if (method === 'POST') {
       const body = route.request().postDataJSON();
-      expect(Object.keys(body).sort()).toEqual(['category_id', 'day', 'label', 'place_id', 'trip_id', 'use_place_title']);
+      expect(Object.keys(body).sort()).toEqual(['category_id', 'cost_won', 'day', 'label', 'place_id', 'trip_id', 'use_place_title']);
       expect(body.place_id).toBe(place.id);
+      expect(body.cost_won).toBe(15000);
       const stop = { ...body, id: 'saved-stop' }; stops = [stop];
       await route.fulfill({ json: stop });
     } else if (method === 'DELETE') { stops = []; await route.fulfill({ json: [{ id: 'saved-stop' }] }); }
@@ -36,6 +37,9 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.getByLabel('Day', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Your activity name')).toHaveCount(0);
   await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Food' });
+  await page.getByLabel('Cost type', { exact: true }).selectOption('estimated');
+  await page.getByLabel('Estimated cost per person (₩)', { exact: true }).fill('15000');
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Added to My map trip' })).toBeVisible();
   await page.reload();
@@ -93,6 +97,7 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
       const body = route.request().postDataJSON();
       expect(body.place_id).toBe(place.id);
       expect(body.label).toBe('My garden afternoon');
+      expect(body.cost_won).toBe(0);
       expect(body.use_place_title).toBe(true);
       expect(body.category_id).toBe('30000000-0000-4000-8000-000000000003');
       stops = [{ id: 'stop-1', ...body }]; await route.fulfill({ json: stops[0] });
@@ -122,7 +127,9 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await page.getByRole('button', { name: 'Wishlist', exact: true }).click();
   providerBlocked = true;
   const callsBeforeAdd = providerCalls;
+  page.once('dialog', dialog => dialog.accept());
   await page.getByLabel('Category for My garden afternoon').selectOption({ label: 'Food' });
+  await page.getByLabel('Cost type', { exact: true }).selectOption('free');
   await page.locator('.google-cards').getByRole('button', { name: '+ Add to trip', exact: true }).click();
   await expect(page.getByRole('button', { name: '✓ Added to trip', exact: true })).toBeDisabled();
   await expect(page.getByRole('status')).toContainText('Added to Garden trip');
@@ -172,10 +179,12 @@ test('trip selection preserves the chosen Google place and a failed save can be 
   await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Food' });
   await page.getByLabel('Add places to').selectOption(secondTrip);
   await expect(panel).toContainText('Second trip');
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(panel.getByRole('alert')).toContainText('not accessible to your current session');
   await expect(page.getByLabel('Category', { exact: true })).toHaveValue('30000000-0000-4000-8000-000000000003');
   fail = false;
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(panel.getByRole('status')).toHaveText('Added to Second trip. Open Trips to see it in your itinerary.');
 });

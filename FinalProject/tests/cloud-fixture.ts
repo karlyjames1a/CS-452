@@ -20,6 +20,16 @@ export const test = base.extend<{ cloudFixture: void }>({
     ] }));
     await page.route('**/rest/v1/google_wishlist_items?*', route => route.fulfill({ json: [] }));
     await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: [] }));
+    const destinations = new Map<string, string>();
+    await page.route('**/rest/v1/trip_destinations?*', async route => {
+      const id = new URL(route.request().url()).searchParams.get('trip_id')?.replace('eq.', '') ?? '';
+      if (route.request().method() === 'GET') await route.fulfill({ json: destinations.has(id) ? { city: destinations.get(id) } : null });
+      else {
+        const body = route.request().postDataJSON();
+        destinations.set(body.trip_id ?? id, body.city);
+        await route.fulfill({ json: { city: body.city } });
+      }
+    });
     const budgets = new Map<string, number | null>();
     await page.route('**/rest/v1/trip_budgets?*', async route => {
       if (route.request().method() === 'PATCH') {

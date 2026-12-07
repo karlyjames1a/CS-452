@@ -56,3 +56,5 @@ Apply `migrations/202612060003_remove_demo_places.sql` after the editing and cat
 Apply `migrations/202612060005_trip_budgets.sql` for per-stop `cost_won` estimates and the owner-only `trip_budgets` table. Amounts are per person, in whole KRW, between 0 and 1,000,000,000. A null cost means unknown; zero means free. A null budget means no budget set. Budgets cascade with their trip and are independent of planner snapshot writes. Test coverage is in `tests/trip_budgets.sql`.
 
 `202612060007_stop_order.sql` adds nullable manual day/order overrides and an atomic `save_trip_stop_order` RPC. Apply after trip sharing; layout updates require trip access and compare the existing stop layout, visit durations, and trip day count/pace before saving. Day zero means explicitly unscheduled; null resets automatic assignment. Existing `day` values remain legacy data.
+
+Apply `migrations/202612060008_trip_destinations.sql` for shared destination settings and city-mismatch warnings before adding Google places.

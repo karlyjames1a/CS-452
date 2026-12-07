@@ -1,7 +1,10 @@
 'use client';
+import { StopCostFields } from './trip-budget';
+import { stopCostFromForm } from '../lib/trip-costs';
 import Script from 'next/script';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { getSupabase } from '../lib/supabase';
+import { destinationWarning } from '../lib/trip-destination';
 import { googlePlaceLink, type GooglePlace } from '../lib/google-places';
 import { rememberPlaceTitle } from '../lib/place-titles';
 import { useTripCategories } from '../lib/trip-categories';
@@ -106,14 +109,29 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
     } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : 'Could not load place.'); }
     finally { setBusy(false); }
   }
-  async function addStop(placeId: string, label: string, categoryId: string) {
+  async function addStop(placeId: string, label: string, categoryId: string, costWon: number | null = null) {
     const db = getSupabase();
     if (!db || !tripId || busy || !savedReady) return false;
     const targetTrip = tripId;
     const targetTitle = tripTitle || 'your selected trip';
     setBusy(true); setError(''); setNotice('');
     try {
-      const { data, error } = await db.from('google_trip_stops').insert({ trip_id: targetTrip, place_id: placeId, label, use_place_title: true, category_id: categoryId, day: 1 }).select('id,place_id,label,day').single();
+      // Read the latest destination, including edits by another trip member.
+      const destination = await db.from('trip_destinations').select('city').eq('trip_id', targetTrip).maybeSingle();
+      if (destination.error) throw new Error('Destination checks could not load. Apply 202612060008_trip_destinations.sql in Supabase, then reload.');
+      let place = results.find(p => p.id === placeId) ?? details[placeId];
+      if (!place && destination.data?.city) {
+        try { [place] = await lookup({ id: placeId });
+        } catch (e) { if (e instanceof DOMException && e.name === 'AbortError') throw e; }
+        if (place) {
+          setDetails(current => ({ ...current, [placeId]: place! }));
+          rememberPlaceTitle(place.id, place.name);
+        }
+      }
+      if (currentTrip.current !== targetTrip) return false;
+      const warning = destinationWarning(destination.data?.city ?? '', place);
+      if (warning && !window.confirm(warning)) return false;
+      const { data, error } = await db.from('google_trip_stops').insert({ trip_id: targetTrip, place_id: placeId, label, use_place_title: true, category_id: categoryId, cost_won: costWon, day: 1 }).select('id,place_id,label,day').single();
       if (error) {
         const message = error.code === '23505' ? 'This place is already in this trip.'
           : ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(error.code) ? 'Trip saving needs the latest database setup. Run the Google places, editing, and trip categories migrations in Supabase, then reload.'
@@ -147,18 +165,23 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
           {p && <><p className="local">{p.address}</p><p>{p.description || 'No description available'}</p></>}
           {!p && <p>Load current place details to see its address and description.</p>}
           <a href={googlePlaceLink(id)} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
-          {wishlistOnly && <label>Category for {title}<select aria-label={`Category for ${title}`} value={wishlistCategories[id] ?? categories.find(c => c.slug === 'other')?.id ?? ''} disabled={busy || !categories.length || inTrip} onChange={event => setWishlistCategories(current => ({ ...current, [id]: event.target.value }))}><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>}
+          {wishlistOnly && <form id={`wishlist-add-${id}`} onSubmit={event => {
+            event.preventDefault();
+            let cost: number | null;
+            try { cost = stopCostFromForm(new FormData(event.currentTarget)); }
+            catch (e) { setError((e as Error).message); return; }
+            if (p) rememberPlaceTitle(p.id, p.name);
+            setSelected(undefined);
+            void addStop(id, 'label' in item ? item.label : 'Saved place', wishlistCategories[id] ?? categories.find(c => c.slug === 'other')?.id ?? '', cost);
+          }}><fieldset disabled={busy || inTrip} className="add-stop-fields"><label>Category for {title}<select aria-label={`Category for ${title}`} value={wishlistCategories[id] ?? categories.find(c => c.slug === 'other')?.id ?? ''} disabled={busy || !categories.length || inTrip} onChange={event => setWishlistCategories(current => ({ ...current, [id]: event.target.value }))}><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label><StopCostFields /></fieldset></form>}
+
           <div className="card-actions">
             {wishlistOnly ? <button disabled={busy} onClick={async () => {
               const db = getSupabase(); if (!db) return; setBusy(true); setError('');
               try { const { error } = await db.from('google_wishlist_items').delete().eq('id', item.id); if (error) throw error; setWishlist(current => current.filter(w => w.id !== item.id)); setNotice('Removed from wishlist.'); }
               catch { setError('Could not remove this saved place. Please retry.'); } finally { setBusy(false); }
             }}>Remove {title}</button> : <button disabled={busy || !wishlistReady || !!savedItem} onClick={() => { choose(p, 'wishlist'); }}>{savedItem ? '♥ Saved' : '♡ Save'}</button>}
-            {wishlistOnly ? <button disabled={busy || !tripId || !savedReady || !categories.length || inTrip || saved.length >= 100} onClick={() => {
-              if (p) rememberPlaceTitle(p.id, p.name);
-              setSelected(undefined);
-              void addStop(id, 'label' in item ? item.label : 'Saved place', wishlistCategories[id] ?? categories.find(c => c.slug === 'other')?.id ?? '');
-            }}>{inTrip ? '✓ Added to trip' : '+ Add to trip'}</button> : <button disabled={busy} onClick={() => { choose(p, 'trip'); }}>+ Add to trip</button>}
+            {wishlistOnly ? <button type="submit" form={`wishlist-add-${id}`} disabled={busy || !tripId || !savedReady || !categories.length || inTrip || saved.length >= 100}>{inTrip ? '✓ Added to trip' : '+ Add to trip'}</button> : <button disabled={busy} onClick={() => { choose(p, 'trip'); }}>+ Add to trip</button>}
           </div>
           {wishlistOnly && <button className="text-button" disabled={busy} onClick={() => { setAction('trip'); void refresh({ place_id: id }); }}>Load place details</button>}
         </div>
@@ -168,7 +191,7 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
     {wishlistOnly && categoriesError && <p role="alert">Categories could not load. Reload to try again.</p>}
     {wishlistOnly && wishlistReady && !wishlist.length && <p>No Google places saved yet. Save a place from Discover to start your collection.</p>}
     <p className="muted">Google Maps · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noreferrer">Terms</a></p>
-    {selected && <div ref={selectionPanel} tabIndex={-1} className="panel" role="region" aria-label={action === 'wishlist' ? 'Save selected place to wishlist' : 'Add selected place to trip'}><h3>Selected: {selected.name}</h3>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{action === 'trip' && tripId && <p>Adding to <strong>{tripTitle || 'your selected trip'}</strong>. Choose a category, then confirm below. The place title will be used automatically. Your itinerary will assign the day automatically.</p>}{action === 'wishlist' ? <form onSubmit={async e => {
+    {selected && <div ref={selectionPanel} tabIndex={-1} className="panel" role="region" aria-label={action === 'wishlist' ? 'Save selected place to wishlist' : 'Add selected place to trip'}><h3>Selected: {selected.name}</h3><p className="muted">{selected.address}</p>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{action === 'trip' && tripId && <p>Adding to <strong>{tripTitle || 'your selected trip'}</strong>. Choose a category, then confirm below. The place title will be used automatically. Your itinerary will assign the day automatically.</p>}{action === 'wishlist' ? <form onSubmit={async e => {
       e.preventDefault(); const form = e.currentTarget; const label = String(new FormData(form).get('label') ?? '').trim();
       const db = getSupabase(); if (!db || !label) return; setBusy(true); setError(''); setNotice('');
       try {
@@ -179,8 +202,11 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
     }}><label>Your wishlist name<input name="label" placeholder="Give this find your own name" required pattern=".*\S.*" maxLength={120} /></label><button className="primary" disabled={busy || !wishlistReady}>Save to wishlist</button></form> : tripId ? <form onSubmit={async e => {
       e.preventDefault(); const form = e.currentTarget;
       const categoryId = String(new FormData(form).get('category_id') ?? '');
-      if (await addStop(selected.id, 'Saved place', categoryId)) form.reset();
-    }}><label>Category<select name="category_id" key={`${selected.id}:${categories.find(c => c.slug === 'other')?.id ?? ''}`} defaultValue={categories.find(c => c.slug === 'other')?.id ?? ''} required><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>{categoriesError && <p role="alert">Categories could not load. Reload to try again.</p>}<button className="primary" disabled={busy || !savedReady || !categories.length || saved.length >= 100}>Add Google stop to trip</button></form> : <p>Create or open a trip in Trips to save this place.</p>}</div>}
+      let cost: number | null;
+      try { cost = stopCostFromForm(new FormData(form)); }
+      catch (e) { setError((e as Error).message); return; }
+      if (await addStop(selected.id, 'Saved place', categoryId, cost)) { form.reset(); setSelectionVersion(v => v + 1); }
+    }}><label>Category<select name="category_id" key={`${selected.id}:${categories.find(c => c.slug === 'other')?.id ?? ''}`} defaultValue={categories.find(c => c.slug === 'other')?.id ?? ''} required><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>{categoriesError && <p role="alert">Categories could not load. Reload to try again.</p>}<StopCostFields key={`${selected.id}:${selectionVersion}`} /><button className="primary" disabled={busy || !savedReady || !categories.length || saved.length >= 100}>Add Google stop to trip</button></form> : <p>Create or open a trip in Trips to save this place.</p>}</div>}
 
   </section>;
 }

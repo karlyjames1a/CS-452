@@ -6,6 +6,7 @@ import { combinedItineraryPlaces, planTripPlaces, sampleSchedule, moveTripStop, 
 import { useTripCategories } from '../lib/trip-categories';
 import { usePlaceTitles } from '../lib/place-titles';
 import { googlePlaceLink } from '../lib/google-places';
+import { calendarFilename, exportTripCalendar } from '../lib/calendar-export';
 import { sharingRpc } from '../lib/sharing';
 import OpeningHours from './opening-hours';
 import TripBudget, { StopCostFields } from './trip-budget';
@@ -130,6 +131,23 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
       </div></>}
     </li>)}</ul>
     <button className="primary" disabled={!selected.length || busy || editing !== null} onClick={() => setPreview(true)}>Create itinerary preview ↗</button>
+    <div className="calendar-export">
+      <button disabled={!trip.start || !plan.scheduled.length || busy || editing !== null} onClick={() => {
+        let url: string | undefined;
+        let anchor: HTMLAnchorElement | undefined;
+        setEditError(''); setNotice('');
+        try {
+          const exported = exportTripCalendar(trip, displayPlaces);
+          url = URL.createObjectURL(new Blob([exported.content], { type: 'text/calendar;charset=utf-8' }));
+          anchor = document.createElement('a'); anchor.href = url; anchor.download = calendarFilename(trip.title);
+          document.body.appendChild(anchor); anchor.click();
+          setNotice(`Calendar file downloaded with ${exported.eventCount} stops.${exported.unscheduledCount ? ` ${exported.unscheduledCount} unscheduled stops were omitted.` : ''}`);
+        } catch (e) { setEditError((e as Error).message); }
+        finally { anchor?.remove(); if (url) { const downloadUrl = url; window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000); } }
+      }}>Export to calendar (.ics)</button>
+      <p className="muted">Import this file into Google Calendar or Outlook. Visit times follow Korea time; your calendar may display them in its own time zone. This is a copy of the current plan and won’t sync later edits. Repeated imports may create duplicates. Stops in Needs more time are omitted.</p>
+      {!trip.start && <p className="muted">Set a trip start date to enable calendar export.</p>}
+    </div>
     {(selected.length > 0 || trip.schedule) && <div className="schedule"><div className="section-title"><h3>{preview ? 'Itinerary preview' : trip.schedule ? 'Saved itinerary' : 'Your itinerary'}</h3>{preview && <button className="primary" disabled={busy || editing !== null} onClick={async () => { if (await onSave(projection)) setPreview(false); }}>Save itinerary</button>}</div>
       <p className="muted">Days start with an automatic plan. Move stops to another day or use Earlier and Later to set their order. Changes save immediately and are shared with trip members. Google visits default to 90 minutes; use Edit to change the duration. Travel uses a fixed 20-minute allowance plus a pace buffer. Check actual routes and opening hours before traveling.</p>
       <button disabled={busy || editing !== null || !googlePlaces.some(p => p.planned_day != null)} onClick={() => void saveOrder(googlePlaces.map(p => ({ id: p.id, planned_day: null, stop_order: null })))}>Use automatic days and order</button>

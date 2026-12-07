@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { costLabel, parseWon, summarizeCosts } from './trip-costs.ts';
+import { costLabel, parseWon, stopCostFromForm, summarizeCosts } from './trip-costs.ts';
 import { planTripPlaces } from './saved-place-itinerary.ts';
 
 test('won inputs distinguish unknown, free and valid whole estimates', () => {
@@ -29,4 +29,13 @@ test('daily costs follow assignments while full trip includes overflow and unkno
   places[0].cost_won = 50000;
   assert.equal(summarizeCosts(places).known, 60000);
   assert.deepEqual(summarizeCosts([]), { known: 0, unknown: 0 });
+});
+
+test('initial stop forms save unknown, free and positive estimates and reject invalid estimates', () => {
+  const fields = (kind: string, amount = '') => new Map([['cost_kind', kind], ['cost_won', amount]]);
+  assert.equal(stopCostFromForm(fields('unknown', '15000')), null);
+  assert.equal(stopCostFromForm(fields('free', '15000')), 0);
+  assert.equal(stopCostFromForm(fields('estimated', '15000')), 15000);
+  for (const value of ['', '0', '-1', '1.5', '1000000001']) assert.throws(() => stopCostFromForm(fields('estimated', value)));
+  assert.throws(() => stopCostFromForm(fields('invalid')));
 });

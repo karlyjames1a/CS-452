@@ -29,7 +29,7 @@ export default function TripBudget({ tripId, places }: { tripId: string; places:
   const remaining = budget == null ? null : budget - total.known;
   return <section className="trip-budget" aria-label="Trip budget">
     <h3>Trip budget</h3>
-    <p className="muted">Per person · Korean won (₩). Enter your own estimates using Edit on each stop. Totals include all selected stops, including those that need more time. Travel and other expenses count only if you add them to a stop’s estimate.</p>
+    <p className="muted">Per person · Korean won (₩). Enter your own estimates when adding a place, or use Edit on a saved stop. Totals include all selected stops, including those that need more time. Travel and other expenses count only if you add them to a stop’s estimate.</p>
     <p><strong>Known trip costs: {formatWon(total.known)}</strong>{total.unknown > 0 && <> · {total.unknown} {total.unknown === 1 ? 'stop has' : 'stops have'} an unknown cost</>}</p>
     {loaded && <p>{budget == null ? 'No trip budget set.' : <>Budget: {formatWon(budget)} · <strong>{remaining! < 0 ? `${formatWon(-remaining!)} over budget` : `${formatWon(remaining!)} remaining`}</strong>{total.unknown > 0 && ' before unknown costs'}</>}</p>}
     <form onSubmit={async event => {
