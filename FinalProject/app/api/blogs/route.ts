@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeBlogs } from '../../../lib/blog-search.ts';
+import { translateBlogQuery } from '../../../lib/translate-blog-query.ts';
 export const runtime = 'nodejs';
 const headers = { 'Cache-Control': 'no-store' };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
@@ -21,13 +22,19 @@ export async function GET(request: Request) {
     const { data: allowed, error: limitError } = await db.rpc('claim_blog_search');
     if (limitError) return reply({ error: 'Search setup is incomplete. Apply the connected planner migration.' }, 503);
     if (!allowed) return reply({ error: 'Search limit reached. Please try again later.' }, 429);
+    const translated = url.searchParams.get('translate') === '1'
+      ? await translateBlogQuery(query, process.env.GOOGLE_TRANSLATION_API_KEY, async characters => {
+        const { data, error } = await db.rpc('claim_blog_translation', { character_count: characters });
+        return !error && data === true;
+      })
+      : { query, translation: 'original' };
     const upstream = new URL('https://dapi.kakao.com/v2/search/blog');
-    upstream.search = new URLSearchParams({ query, page: String(page), size: '10', sort: 'accuracy' }).toString();
+    upstream.search = new URLSearchParams({ query: translated.query, page: String(page), size: '10', sort: 'accuracy' }).toString();
     const result = await fetch(upstream, { headers: { Authorization: `KakaoAK ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!result.ok) return reply({ error: result.status === 429 ? 'Kakao search quota reached. Try again later.' : 'Blog search is temporarily unavailable. Check the Kakao key if this continues.' }, result.status === 429 ? 429 : 502);
     const body = await result.json();
     if (typeof body.meta?.is_end !== 'boolean') throw new Error('Invalid response');
-    return reply({ results: normalizeBlogs(body.documents), hasMore: !body.meta.is_end && page < 5, page });
+    return reply({ results: normalizeBlogs(body.documents), hasMore: !body.meta.is_end && page < 5, page, ...translated });
   } catch {
     return reply({ error: 'Blog search could not finish. Please try again.' }, 502);
   }

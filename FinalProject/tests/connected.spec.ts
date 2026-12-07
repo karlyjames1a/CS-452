@@ -18,28 +18,29 @@ test('live blog search displays source links, empty results, and recoverable err
   await expect(page.getByRole('alert').filter({ hasText: 'Search limit reached' })).toBeVisible();
 });
 
-test('failed cloud writes do not claim a save or change the wishlist', async ({ page }) => {
+test('failed cloud writes do not create a trip', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('What should we call you?').fill('CloudReader');
   await page.getByRole('button', { name: /Start exploring/ }).click();
   await expect(page.getByText('Saved to your private account', { exact: false })).toBeVisible();
   await page.route('**/rest/v1/rpc/save_planner_state', route => route.fulfill({ status: 409, json: { code: '40001', message: 'Conflict' } }));
-  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Hanok Village', exact: true }) });
-  await card.getByRole('button', { name: '♡ Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByLabel('New trip').fill('Unsaved trip');
+  await page.getByRole('button', { name: /Create trip/ }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'changed' })).toBeVisible();
-  await expect(card.getByRole('button', { name: '♡ Save', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your next trip starts here' })).toBeVisible();
 });
 
 test('a new cloud profile can explicitly import the existing browser collection', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('sori-demo-v1', JSON.stringify({ username: 'LegacyReader', wishlist: ['hanok'], trips: [] })));
   await page.goto('/');
   await expect(page.getByLabel('What should we call you?')).toHaveValue('LegacyReader');
-  await page.getByRole('button', { name: 'Import my browser demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Import my browser trips', exact: true }).click();
   await page.getByRole('button', { name: /Wishlist/ }).click();
-  await expect(page.getByRole('button', { name: 'Hanok Village', exact: true })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: /Wishlist/ }).click();
-  await expect(page.getByRole('button', { name: 'Hanok Village', exact: true })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
 });
 
 test('missing cloud migration shows a retry action and preserves the browser demo', async ({ page }) => {

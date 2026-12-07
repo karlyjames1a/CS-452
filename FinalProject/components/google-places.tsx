@@ -75,7 +75,7 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
     const api = (window as unknown as { google?: { maps: MapApi } }).google?.maps;
     if (!api) return;
     const points = [...new Map([...results, ...Object.values(details)].map(p => [p.id, p])).values()];
-    const map = new api.Map(container.current, { center: selected ? { lat: selected.lat, lng: selected.lng } : { lat: 35.8242, lng: 127.148 }, zoom: selected ? 15 : 12, mapId: 'DEMO_MAP_ID', streetViewControl: false });
+    const map = new api.Map(container.current, { center: selected ? { lat: selected.lat, lng: selected.lng } : { lat: 36, lng: 127.8 }, zoom: selected ? 15 : 7, mapId: 'DEMO_MAP_ID', streetViewControl: false });
     const markers = points.map(p => new api.marker.AdvancedMarkerElement({ map, position: { lat: p.lat, lng: p.lng }, title: p.name }));
     if (!selected && points.length) { const bounds = new api.LatLngBounds(); points.forEach(p => bounds.extend({ lat: p.lat, lng: p.lng })); map.fitBounds(bounds); }
     return () => { markers.forEach(marker => { marker.map = null; }); };

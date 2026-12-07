@@ -6,10 +6,9 @@ import { combinedItineraryPlaces, planTripPlaces, sampleSchedule, type Itinerary
 import { useTripCategories } from '../lib/trip-categories';
 import { usePlaceTitles } from '../lib/place-titles';
 import { googlePlaceLink } from '../lib/google-places';
-export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
+export default function SavedPlaceItinerary({ trip, onSave }: {
   trip: Trip;
   onSave: (schedule: Schedule) => Promise<boolean>;
-  onRemoveSample: (id: string) => void;
 }) {
   const [googlePlaces, setGooglePlaces] = useState<ItineraryPlace[] | null>(null);
   const [error, setError] = useState(false);
@@ -84,11 +83,10 @@ export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
           <label>Visit duration (minutes)<input name="minutes" type="number" defaultValue={place.minutes ?? 90} required min={1} max={540} step={1} /></label>
           <div className="trip-item-actions"><button type="submit" className="primary">{busy ? 'Saving…' : 'Save changes'}</button><button type="button" onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div>
         </fieldset>
-      </form> : <><span>{place.label}<small className="muted"> · {place.category}{place.source === 'google' && ` · ${place.minutes ?? 90} min`}</small>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}</span><div className="trip-item-actions">
-        {place.source === 'google' && <button disabled={busy} aria-label={`Edit ${place.label}`} onClick={() => { setEditing(place.id); setEditError(''); setNotice(''); }}>Edit</button>}
+      </form> : <><span>{place.label}<small className="muted"> · {place.category}{` · ${place.minutes ?? 90} min`}</small>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}</span><div className="trip-item-actions">
+        {<button disabled={busy} aria-label={`Edit ${place.label}`} onClick={() => { setEditing(place.id); setEditError(''); setNotice(''); }}>Edit</button>}
         <button disabled={busy} aria-label={`Remove ${place.label}`} onClick={() => {
-          if (place.source === 'sample') onRemoveSample(place.originalId);
-          else if (window.confirm(`Remove ${place.label} from this trip?`)) void changePlace(place.originalId);
+          if (window.confirm(`Remove ${place.label} from this trip?`)) void changePlace(place.originalId);
         }}>Remove</button>
       </div></>}
     </li>)}</ul>
@@ -102,7 +100,7 @@ export default function SavedPlaceItinerary({ trip, onSave, onRemoveSample }: {
         return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
           if (position) time += 20 + paceConfig[trip.pace].buffer;
           const start = time; time += place.duration;
-          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'}</small></div>{!preview && trip.schedule && place.source === 'sample' && <button aria-label="Remove from schedule" onClick={() => void onSave({ ...projection, stops: projection.stops.filter(s => s.placeId !== place.originalId), unscheduled: [...projection.unscheduled, { placeId: place.originalId, reason: 'Removed from schedule.' }] })}>×</button>}</div>;
+          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'}</small></div></div>;
         })}</section>;
       })}
       {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <p key={place.id}><strong>{place.label}</strong> · {place.reason}</p>)}</section>}

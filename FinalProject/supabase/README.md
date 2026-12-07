@@ -9,14 +9,14 @@ In your newly created project's **SQL Editor**, click **New query**. Copy the en
 1. `migrations/202611290001_core.sql` — catalog, profiles, wishlists, trips, sharing and schedule tables, RLS, and explicit grants.
 2. `migrations/202611290002_invitations.sql` — narrowly scoped invitation operations with exact username lookup and throttling.
 3. `migrations/202612010001_connected_planner.sql` — versioned private planner load/save RPCs and database-backed blog-search limits. If the original migrations are already installed, start here.
-4. `seed.sql` — six clearly labeled sample Jeonju places.
+4. `seed.sql` — required geographic and category reference records only.
 5. `tests/authorization.sql` — authorization regression checks. These create temporary test accounts and records inside a transaction, then roll them back. Run as the default `postgres` role. Success ends with “Authorization checks passed; test fixtures rolled back.”
 
 6. `tests/connected_planner.sql` — planner round trips, conflict/rollback checks, ownership, search limits, and delete cascades; fixtures are rolled back.
 
 Run each migration once. The seed can be rerun. A migration error rolls back its transaction; fix the reported error before proceeding. Do not delete your project or disable RLS to resolve an error. SQL Editor execution does not add entries to the Supabase CLI migration-history table; do not later run `db push` blindly against the same project.
 
-The scripts do not access credentials, configure billing, or delete existing user data. They are intended for this new project, not an unrelated existing application database.
+The cleanup migration removes only demo catalog data and its selections; real trips and Google saves remain intact. The scripts do not access credentials or configure billing. They are intended for this new project, not an unrelated existing application database.
 
 ## Authentication
 
@@ -48,3 +48,7 @@ This milestone accepts the seeded demo catalog only. It does not write provider 
 `tests/authorization.sql` checks owner/editor/outsider isolation, pending invitations, acceptance, duplicate invites, editor restrictions, profile privacy, catalog restrictions, removed-member access, and cross-trip schedule references.
 
 The migration files can be tested offline with `scripts/check-migrations.mjs` and a temporary PGlite installation (see that script). This provides a real PostgreSQL engine with minimal Supabase Auth stubs, not a full hosted Auth/API integration test. Run the SQL checks in Supabase too.
+
+## Remove sample attractions
+
+Apply `migrations/202612060003_remove_demo_places.sql` after the editing and category migrations. It deletes catalog locations marked `is_demo`, their wishlist/trip selections and associated sample schedule stops, and removes sample IDs from itinerary snapshots. Real trips, Google wishlist items, Google trip stops, categories, and required geography stay intact. The production seed no longer inserts sample attractions. Offline authorization tests load `tests/fixtures/demo_catalog.sql` as synthetic fixtures; do not run that fixture file in your live database.

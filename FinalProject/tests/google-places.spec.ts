@@ -244,7 +244,7 @@ test('saved place itinerary automatically spreads days and adapts to trip settin
 });
 
 
-test('Google and sample places share one preview and one daily time budget', async ({ page }) => {
+test('Google places share one preview and one daily time budget', async ({ page }) => {
   await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: [
     { id: 'mixed-stop-1', label: 'Lunch', place_id: 'lunch_place', day: 1 },
     { id: 'mixed-stop-2', label: 'Garden visit', place_id: 'garden_place', day: 1 },
@@ -256,22 +256,18 @@ test('Google and sample places share one preview and one daily time budget', asy
   await page.getByLabel('New trip').fill('A mixed day');
   await page.getByRole('button', { name: /Create trip/ }).click();
   await page.getByLabel('Days', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Discover', exact: true }).click();
-  const card = page.getByRole('article').filter({ has: page.getByRole('button', { name: 'Hanok Village', exact: true }) });
-  await card.getByRole('button', { name: '+ Add to trip', exact: true }).click();
-  await page.getByRole('button', { name: 'Trips', exact: true }).click();
   const plan = page.getByRole('region', { name: 'Your place itinerary' });
   await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Create itinerary preview ↗' }).click();
-  await expect(plan.locator('.stop')).toHaveCount(3);
+  await expect(plan.locator('.stop')).toHaveCount(2);
   await expect(plan.locator('.stop').filter({ hasText: 'Lunch' })).toContainText('09:00');
-  await expect(plan.locator('.stop').filter({ hasText: 'Hanok Village' })).toContainText('15:20 finish');
+  await expect(plan.locator('.stop').filter({ hasText: 'Garden visit' })).toContainText('12:40 finish');
   await page.getByRole('button', { name: 'Save itinerary', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
-  await expect(page.locator('.stop')).toHaveCount(3);
-  await expect(page.locator('.stop').filter({ hasText: 'Hanok Village' })).toContainText('15:20 finish');
+  await expect(page.locator('.stop')).toHaveCount(2);
+  await expect(page.locator('.stop').filter({ hasText: 'Garden visit' })).toContainText('12:40 finish');
 });
 
 test('trip items support editing, cancel, failed save, reload and removal', async ({ page }) => {

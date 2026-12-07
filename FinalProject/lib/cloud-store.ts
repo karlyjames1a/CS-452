@@ -1,3 +1,5 @@
+import { stripDemoPlaces } from './demo-cleanup';
+export { stripDemoPlaces } from './demo-cleanup';
 import type { Trip } from './planner';
 import { getSupabase } from './supabase';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -15,13 +17,14 @@ function placeId(id: string, toDatabase: boolean) {
   return aliases[i];
 }
 function convert(state: Store, toDatabase: boolean): Store {
+  state = stripDemoPlaces(state);
   const id = (value: string) => placeId(value, toDatabase);
   return { ...state, wishlist: state.wishlist.map(id), trips: state.trips.map(t => ({ ...t, selected: t.selected.map(id), schedule: t.schedule ? { ...t.schedule, stops: t.schedule.stops.map(s => ({ ...s, placeId: id(s.placeId) })), unscheduled: t.schedule.unscheduled.map(s => ({ ...s, placeId: id(s.placeId) })) } : undefined })) };
 }
 function explain(error: { code?: string; message: string }) {
   if (error.code === '23505') return new Error('That username is taken. Choose another username.');
   if (error.code === '22023' || error.code === '23514') return new Error('The planner data failed validation. Check trip settings and generate a new itinerary preview.');
-  if (error.code === '23503') return new Error('The demo catalog is missing. Run supabase/seed.sql, then retry.');
+  if (error.code === '23503') return new Error('Required reference data is missing. Run supabase/seed.sql, then retry.');
   if (error.code === '40001') return new Error('Your cloud data changed in another tab or session. Reload before making more changes.');
   if (['PGRST202', '42703'].includes(error.code ?? '')) return new Error('Cloud setup is incomplete. Run migration 202612010001_connected_planner.sql in Supabase.');
   return new Error('Could not connect or save to Supabase. Check your connection and cloud setup, then retry.');

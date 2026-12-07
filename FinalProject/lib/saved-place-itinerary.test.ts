@@ -21,23 +21,11 @@ test('pace limits never discard overflow or exceed a daily budget', () => {
 });
 
 
-test('Google and catalog places share capacity and catalog projections keep all catalog entries', () => {
-  const trip = { id: 'trip', title: 'Mixed', days: 1, start: '', pace: 'Chill' as const, selected: ['hanok', 'nambu'] };
-  const google = [{ id: 'hanok', label: 'Lunch' }, { id: 'lunch', label: 'Garden' }];
-  const plan = planTripPlaces(trip, google);
-  assert.equal(new Set([...plan.scheduled, ...plan.unscheduled].map(p => p.id)).size, 4);
-  const total = plan.scheduled.reduce((sum, p, i) => sum + p.duration + (i ? 50 : 0), 0);
-  assert.ok(total <= 360);
-  const projection = sampleSchedule(plan);
-  assert.deepEqual([...projection.stops, ...projection.unscheduled].map(p => p.placeId).sort(), ['hanok', 'nambu']);
-  assert.deepEqual(planTripPlaces(trip, google), planTripPlaces({ ...trip, schedule: projection }, google, true));
-});
-
-test('catalog removal survives reopening while a fresh preview can restore it', () => {
-  const trip = { id: 'trip', title: 'Mixed', days: 2, start: '', pace: 'Balanced' as const, selected: ['hanok'], schedule: { stops: [], unscheduled: [{ placeId: 'hanok', reason: 'Removed from schedule.' }], review: false } };
-  const google = [{ id: 'google', label: 'Lunch' }];
-  assert.equal(planTripPlaces(trip, google, true).scheduled.length, 1);
-  assert.equal(planTripPlaces(trip, google).scheduled.length, 2);
+test('legacy demo selections never enter the real-place itinerary', () => {
+  const trip = { id: 'trip', title: 'Real trip', days: 1, start: '', pace: 'Balanced' as const, selected: ['hanok', 'nambu'] };
+  const plan = planTripPlaces(trip, [{ id: 'saved', label: 'My saved place' }]);
+  assert.deepEqual(plan.scheduled.map(p => p.originalId), ['saved']);
+  assert.deepEqual(sampleSchedule(plan), { stops: [], unscheduled: [], review: false });
 });
 
 test('edited visit durations change the shared daily budget without losing places', () => {
