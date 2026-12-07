@@ -22,6 +22,8 @@ do $$ declare invitation uuid; rev bigint; begin
   update public.google_trip_stops set minutes=120,cost_won=15000;
   if not found then raise exception 'Editor cannot edit stop'; end if;
   insert into public.trip_budgets(trip_id,budget_won) values ('b0000000-0000-4000-8000-000000000081',50000);
+  update public.trip_budgets set budget_won=70000 where trip_id='b0000000-0000-4000-8000-000000000081';
+  if (select budget_won from public.trip_budgets where trip_id='b0000000-0000-4000-8000-000000000081')<>70000 then raise exception 'Editor cannot update budget amount'; end if;
   select revision into rev from public.trips where id='b0000000-0000-4000-8000-000000000081';
   perform public.save_shared_trip('b0000000-0000-4000-8000-000000000081','{"title":"Together","days":4,"start":"2026-12-10","pace":"Chill"}',rev,true);
   begin

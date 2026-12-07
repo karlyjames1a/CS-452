@@ -40,9 +40,17 @@ export default function TripBudget({ tripId, places }: { tripId: string; places:
       const db = getSupabase(); if (!db) return;
       setBusy(true);
       try {
-        const { data, error } = await db.from('trip_budgets').upsert({ trip_id: tripId, budget_won: amount }).select('budget_won').single();
-        if (error || !data) throw new Error('Save failed');
-        setBudget(data.budget_won); setNotice(amount == null ? 'Trip budget cleared.' : 'Trip budget saved.');
+        // Update only the editable amount. A PostgREST upsert also updates
+        // trip_id, which intentionally has no UPDATE grant.
+        let result = await db.from('trip_budgets').update({ budget_won: amount }).eq('trip_id', tripId).select('budget_won').maybeSingle();
+        if (!result.error && !result.data) {
+          result = await db.from('trip_budgets').insert({ trip_id: tripId, budget_won: amount }).select('budget_won').single();
+          // Another member may have created the row between our two requests.
+          if (result.error?.code === '23505') result = await db.from('trip_budgets').update({ budget_won: amount }).eq('trip_id', tripId).select('budget_won').single();
+        }
+        if (result.error) throw result.error;
+        if (!result.data) throw new Error('Budget is no longer accessible. Refresh trips and try again.');
+        setBudget(result.data.budget_won); setNotice(amount == null ? 'Trip budget cleared.' : 'Trip budget saved.');
       } catch { setError('Budget could not save. Your previous budget has been kept. Try again.'); }
       finally { setBusy(false); }
     }}>

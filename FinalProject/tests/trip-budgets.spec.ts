@@ -30,7 +30,7 @@ test('cost edits update daily and trip totals; budget survives reload and failed
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(budget).toContainText('₩5,000 over budget');
   await page.route('**/rest/v1/trip_budgets?*', async route => {
-    if (route.request().method() === 'POST') await route.fulfill({ status: 403, json: { message: 'Denied' } });
+    if (route.request().method() === 'PATCH') await route.fulfill({ status: 403, json: { message: 'Denied' } });
     else await route.fallback();
   });
   await page.getByLabel('Trip budget per person (₩)').fill('50000');

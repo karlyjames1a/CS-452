@@ -22,7 +22,13 @@ export const test = base.extend<{ cloudFixture: void }>({
     await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: [] }));
     const budgets = new Map<string, number | null>();
     await page.route('**/rest/v1/trip_budgets?*', async route => {
-      if (route.request().method() === 'POST') {
+      if (route.request().method() === 'PATCH') {
+        const id = new URL(route.request().url()).searchParams.get('trip_id')?.replace('eq.', '') ?? '';
+        const body = route.request().postDataJSON();
+        expect(Object.keys(body)).toEqual(['budget_won']);
+        if (budgets.has(id)) { budgets.set(id, body.budget_won); await route.fulfill({ json: { budget_won: body.budget_won } }); }
+        else await route.fulfill({ json: null });
+      } else if (route.request().method() === 'POST') {
         const body = route.request().postDataJSON();
         budgets.set(body.trip_id, body.budget_won);
         await route.fulfill({ json: { budget_won: body.budget_won } });

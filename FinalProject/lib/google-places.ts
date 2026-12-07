@@ -9,3 +9,7 @@ export function normalizeGooglePlace(value: unknown): GooglePlace | null {
 export function googlePlaceLink(id: string) {
   return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: 'Place', query_place_id: id })}`;
 }
+
+export function googleDirectionsLink(id: string, name: string) {
+  return `https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', destination: name, destination_place_id: id })}`;
+}
