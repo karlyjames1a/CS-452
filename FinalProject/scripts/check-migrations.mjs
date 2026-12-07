@@ -27,6 +27,10 @@ try {
   }
   await db.exec(await readFile(new URL('tests/blog_translation.sql', folder), 'utf8'));
   console.log('PASS translation quota boundary and access checks');
+  await db.exec(await readFile(new URL('tests/trip_budgets.sql', folder), 'utf8'));
+  console.log('PASS trip costs, budget ownership, validation and cascade checks');
+  await db.exec(await readFile(new URL('tests/trip_sharing.sql', folder), 'utf8'));
+  console.log('PASS invitation acceptance, shared editing, private wishlists, stale writes and member removal');
   const tables = await db.query(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
   if (tables.rows.length) throw new Error('Application tables without RLS');
   await db.exec(`

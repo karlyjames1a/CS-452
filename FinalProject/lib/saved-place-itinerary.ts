@@ -1,5 +1,5 @@
 import { paceConfig, type Schedule, type Trip } from './planner.ts';
-export type ItineraryPlace = { id: string; label: string; minutes?: number; place_id?: string; use_place_title?: boolean; category_id?: string; category?: string };
+export type ItineraryPlace = { id: string; label: string; minutes?: number; place_id?: string; use_place_title?: boolean; category_id?: string; category?: string; cost_won?: number | null };
 // Derive day assignments from saved user labels and trip settings. Provider data
 // and the legacy google_trip_stops.day field are not used for scheduling.
 export function assignPlaceDays<T extends ItineraryPlace>(places: T[], days: number, pace: Trip['pace']) {

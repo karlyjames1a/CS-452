@@ -1,7 +1,7 @@
 export type Place = { id: string; name: string; local: string; category: string; summary: string; minutes: number; lat: number; lng: number };
 export type Stop = { placeId: string; day: number; duration: number };
 export type Schedule = { stops: Stop[]; unscheduled: { placeId: string; reason: string }[]; review: boolean };
-export type Trip = { id: string; title: string; days: number; start: string; pace: 'Chill' | 'Balanced' | 'Packed'; selected: string[]; schedule?: Schedule };
+export type Trip = { access?: 'editor'; revision?: number; ownerName?: string; id: string; title: string; days: number; start: string; pace: 'Chill' | 'Balanced' | 'Packed'; selected: string[]; schedule?: Schedule };
 export const paceConfig = { Chill: { buffer: 30, capacity: 360 }, Balanced: { buffer: 20, capacity: 450 }, Packed: { buffer: 10, capacity: 540 } };
 export function generate(trip: Trip, places: Place[] = []): Schedule {
   if (!Number.isInteger(trip.days) || trip.days < 1 || trip.days > 14) throw new Error('Choose between 1 and 14 days.');

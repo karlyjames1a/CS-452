@@ -30,7 +30,7 @@ function explain(error: { code?: string; message: string }) {
   return new Error('Could not connect or save to Supabase. Check your connection and cloud setup, then retry.');
 }
 const sessionRecoveryMessage = 'Your session could not be refreshed. Retry connection. Keep this browser’s saved data to preserve access to your account.';
-async function plannerRpc(db: SupabaseClient, name: string, args?: Record<string, unknown>) {
+export async function plannerRpc(db: SupabaseClient, name: string, args?: Record<string, unknown>) {
   let result = await db.rpc(name, args);
   // PostgREST can reject a token that the browser still considers current.
   // Refresh the existing account and retry once; never replace it with a new user.
@@ -51,10 +51,7 @@ export async function connectCloud(): Promise<CloudState | null> {
   if (!db) return null;
   const session = await db.auth.getSession();
   if (session.error) throw explain(session.error);
-  if (!session.data.session) {
-    const result = await db.auth.signInAnonymously();
-    if (result.error) throw new Error('Could not start a private session. Enable anonymous sign-ins in Supabase Authentication and try again.');
-  }
+  if (!session.data.session) return null;
   const { data, error } = await plannerRpc(db, 'get_planner_state');
   if (error) throw explain(error);
   return { ...data, state: convert(data.state, false) };

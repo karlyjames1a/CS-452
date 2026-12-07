@@ -117,7 +117,7 @@ export default function GooglePlaces({ tripId, tripTitle, days, showMap = true, 
       if (error) {
         const message = error.code === '23505' ? 'This place is already in this trip.'
           : ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(error.code) ? 'Trip saving needs the latest database setup. Run the Google places, editing, and trip categories migrations in Supabase, then reload.'
-          : error.code === '42501' ? 'This trip is not accessible to your current session. Reload the page and select a trip you own.'
+          : error.code === '42501' ? 'This trip is not accessible to your current session. Reload the page and select a trip you can access.'
           : ['23514', '23503', '23502'].includes(error.code) ? 'Check the selected category, then retry.'
           : 'Could not save this stop. Please retry. If it continues, check your connection and Supabase setup.';
         throw new Error(message);

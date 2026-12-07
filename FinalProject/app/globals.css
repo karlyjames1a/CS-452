@@ -22,3 +22,46 @@
 .trip-items form { width: 100%; }
 .trip-items fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
 .trip-items form .primary { width: auto; margin: 0; }
+
+.trip-budget { background: #eff3e9; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 24px; }
+.trip-budget h3 { margin-top: 0; }
+.trip-budget fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.trip-budget label { flex: 1 1 200px; }
+.trip-budget button { min-height: 40px; }
+
+.trip-calendar { margin-bottom: 26px; }
+.calendar-navigation { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendar-navigation button { font-size: 12px; }
+.calendar-month { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 0; }
+.calendar-month h3 { margin: 0; }
+.calendar-grid { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendar-weekday { text-align: center; padding: 10px 2px; background: #eff3e9; font-size: 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.calendar-date { min-height: 92px; padding: 7px 5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+.calendar-date time { display: inline-grid; place-items: center; width: 24px; height: 24px; font-size: 12px; margin-bottom: 4px; }
+.calendar-date time[aria-current=date] { background: var(--green); color: white; border-radius: 50%; }
+.calendar-outside { background: #f6f7f3; }
+.calendar-outside time { color: var(--muted); }
+.calendar-trip { display: block; width: 100%; text-align: left; font-size: 11px; padding: 6px; margin-bottom: 4px; border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendar-color-0 { background: #e7ecdd; }
+.calendar-color-1 { background: #eae5d9; }
+.calendar-color-2 { background: #e3eae7; }
+.calendar-trip[aria-pressed=true] { border-color: var(--green); font-weight: bold; }
+.calendar-trip-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.calendar-trip-list button { text-align: left; font-size: 12px; }
+.calendar-trip-list span { display: block; font-size: 11px; margin-top: 5px; color: var(--muted); }
+.calendar-trip-list button[aria-pressed=true] { border-color: var(--green); background: #eff3e9; }
+@media(max-width:650px) { .trip-calendar .section-title { display: block; } .calendar-navigation { margin-bottom: 14px; } .calendar-date { min-height: 74px; padding: 4px 2px; } .calendar-trip { font-size: 10px; padding: 6px 2px; min-height: 30px; } .calendar-weekday { font-size: 10px; } }
+
+.account-panel { max-width: 40rem; margin: 2rem auto; }
+.account-panel form, .sharing-panel form { display: grid; gap: 1rem; }
+.sharing-panel { border-top: 1px solid var(--line, #dfe5dc); margin-top: 2rem; padding-top: 1.5rem; }
+.sharing-panel button { margin: .25rem .5rem .25rem 0; }
+
+.profile-dropdown { position: relative; min-width: 0; }
+.profile-trigger { border: 0; background: transparent; padding: 8px; max-width: 100%; }
+.profile-trigger .profile-name { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.profile-options { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(280px, 90vw); padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: white; box-shadow: 0 12px 32px #243e361a; overflow-wrap: anywhere; }
+.profile-options p { margin: 8px 0 14px; }
+.profile-options button { display: block; width: 100%; text-align: left; margin-top: 8px; }
+@media(max-width:650px) { .profile-trigger { gap: 5px; padding: 4px; } .profile-trigger .profile-name { max-width: 65px; font-size: 12px; } }

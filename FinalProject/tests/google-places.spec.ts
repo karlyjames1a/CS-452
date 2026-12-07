@@ -279,7 +279,7 @@ test('trip items support editing, cancel, failed save, reload and removal', asyn
     if (request.method() === 'PATCH') {
       expect(request.url()).toContain('id=eq.editable-stop');
       expect(request.url()).toContain('trip_id=eq.');
-      expect(request.postDataJSON()).toEqual({ label: 'Lunch and a walk', minutes: 150, category_id: '30000000-0000-4000-8000-000000000003' });
+      expect(request.postDataJSON()).toEqual({ label: 'Lunch and a walk', minutes: 150, category_id: '30000000-0000-4000-8000-000000000003', cost_won: null });
       if (rejectSave) {
         rejectSave = false;
         await route.fulfill({ status: 403, json: { message: 'Denied' } });

@@ -104,3 +104,21 @@ Add `GOOGLE_TRANSLATION_API_KEY` to your local `.env` and Vercel environment var
 Run `supabase/migrations/202612060004_blog_translation.sql` in Supabase before enabling the key. Translation is performed only on submitted search terms when “Translate search to Korean” is selected. Blog content is never sent. Pagination reuses the resolved query without another translation. Missing credentials, migration, quota, timeouts, or provider errors fall back to the local vocabulary. Korean-only searches skip Google.
 
 The database reserves at most 450,000 input characters per UTC calendar month across app instances, including failed provider calls. Existing authenticated blog-search rate limits still apply. This is an app-specific safeguard, not a billing-account spending cap: other apps sharing your Google billing allowance count separately. Set Google Cloud quotas as an additional limit. Current standard NMT pricing: https://cloud.google.com/products/translate/pricing .
+
+### Trip cost estimates and budgets
+
+Apply `supabase/migrations/202612060005_trip_budgets.sql` before running this version. In Trips, use **Edit** on a saved stop to choose Unknown, Free, or Estimated and enter a whole-won estimate. All amounts are per person; existing stops start with unknown cost. Enter a trip budget above the selected places, or leave it blank and save to clear it. No extra API or paid service is used.
+
+Daily totals follow the automatically assigned days. The trip total includes every selected stop, including overflow stops under Needs more time. Remaining budget is based on known amounts; unknown costs are counted separately. Travel, lodging, and other spending are included only if the user adds them to their stop estimates. Costs and budgets save directly to owner-protected Supabase records and survive itinerary regeneration.
+
+### Trip calendar
+
+Trips includes a month calendar using each trip’s optional start date and number of days. Select a calendar entry to open its plan, use Show selected trip to jump to its month, or navigate months with the arrows. Overlapping trips remain separate entries; undated trips appear under Dates not set. The calendar uses date-only ranges and highlights today in Asia/Seoul. It needs no additional API or database migration.
+
+### Accounts and shared trips
+
+New visitors use email/password signup and login; usernames identify invitation recipients. Existing anonymous sessions remain accessible: open **Account**, add an email, confirm the email, then set a password. This upgrades the same user ID and preserves its trips/wishlist. Do this before clearing browser storage.
+
+Apply migrations through `202612060006_trip_sharing.sql` in order (including `202612060005_trip_budgets.sql`). In Supabase Authentication, enable the Email provider and **manual identity linking** for existing anonymous-account upgrades. Set Site URL to your deployment origin and allow `https://cs-452.vercel.app/?account=setup` and `http://localhost:3000/?account=setup` as redirect URLs. Configure SMTP for sending confirmation/reset emails to users beyond Supabase's built-in email service limits.
+
+Owners invite existing usernames from **Trips → Travel together**. Recipients accept/decline in **Trip invitations**. Accepted editors can change trip settings, saved stops, durations, categories, and budgets. Owners can revoke pending invitations or remove editors; editors can leave. Wishlists remain private. Use **Refresh trips** to fetch invitations, shared settings, and itinerary changes from another session; collaboration does not use live subscriptions. Shared trips are loaded separately from private planner snapshots to prevent an editor's save from replacing the owner's collection.

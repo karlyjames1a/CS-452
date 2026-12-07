@@ -6,6 +6,8 @@ import { combinedItineraryPlaces, planTripPlaces, sampleSchedule, type Itinerary
 import { useTripCategories } from '../lib/trip-categories';
 import { usePlaceTitles } from '../lib/place-titles';
 import { googlePlaceLink } from '../lib/google-places';
+import TripBudget, { StopCostFields } from './trip-budget';
+import { costLabel, formatWon, parseWon, summarizeCosts } from '../lib/trip-costs';
 export default function SavedPlaceItinerary({ trip, onSave }: {
   trip: Trip;
   onSave: (schedule: Schedule) => Promise<boolean>;
@@ -25,14 +27,14 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
     setGooglePlaces(null); setError(false);
     const db = getSupabase();
     if (!db) { setGooglePlaces([]); return; }
-    void db.from('google_trip_stops').select('id,place_id,label,minutes,category_id,use_place_title').eq('trip_id', trip.id).order('created_at').order('id').then(({ data, error }) => {
+    void db.from('google_trip_stops').select('id,place_id,label,minutes,category_id,use_place_title,cost_won').eq('trip_id', trip.id).order('created_at').order('id').then(({ data, error }) => {
       if (live) { if (error) setError(true); else setGooglePlaces(data ?? []); }
     });
     return () => { live = false; };
   }, [trip.id, retry]);
   const selectionKey = JSON.stringify(trip.selected);
   useEffect(() => { setPreview(false); }, [trip.days, trip.pace, trip.start, selectionKey]);
-  if (error) return <p role="alert">Saved places could not load. <button onClick={() => setRetry(n => n + 1)}>Retry itinerary</button></p>;
+  if (error) return <p role="alert">Saved places could not load. Check that the trip budgets migration has been applied. <button onClick={() => setRetry(n => n + 1)}>Retry itinerary</button></p>;
   if (!googlePlaces) return <p role="status">Loading your itinerary…</p>;
   const displayPlaces = googlePlaces.map(p => ({ ...p,
     label: p.use_place_title ? titles[p.place_id!] ?? (p.label === 'Saved place' ? 'Saved place (title unavailable)' : p.label) : p.label,
@@ -41,7 +43,7 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
   const selected = combinedItineraryPlaces(trip, displayPlaces);
   const plan = planTripPlaces(trip, displayPlaces, !preview);
   const projection = sampleSchedule(plan);
-  async function changePlace(id: string, changes?: { label?: string; minutes: number; category_id: string }) {
+  async function changePlace(id: string, changes?: { label?: string; minutes: number; category_id: string; cost_won: number | null }) {
     const db = getSupabase();
     if (!db || busy) return;
     setBusy(true); setEditError(''); setNotice('');
@@ -59,6 +61,7 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
     } finally { setBusy(false); }
   }
   return <section aria-label="Your place itinerary">
+    <TripBudget key={trip.id} tripId={trip.id} places={googlePlaces} />
     <h3>Selected places <span className="count">{selected.length}</span></h3>
     {!selected.length && <p className="muted">Add places from Discover or Wishlist to start planning.</p>}
     {editError && <p role="alert">{editError}</p>}
@@ -71,19 +74,29 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
         const label = String(fields.get('label') ?? '').trim();
         const minutes = Number(fields.get('minutes'));
         const category_id = String(fields.get('category_id') ?? '');
+        let cost_won: number | null = null;
+        const kind = fields.get('cost_kind');
+        try {
+          if (kind === 'free') cost_won = 0;
+          else if (kind === 'estimated') {
+            cost_won = parseWon(String(fields.get('cost_won') ?? ''));
+            if (cost_won == null || cost_won === 0) throw new Error('Enter a positive estimate, or choose Free or Unknown.');
+          } else if (kind !== 'unknown') throw new Error('Choose a cost type.');
+        } catch (e) { setEditError((e as Error).message); return; }
         if ((!place.use_place_title && (!label || label.length > 120)) || !categories.some(c => c.id === category_id) || !Number.isInteger(minutes) || minutes < 1 || minutes > 540) {
           setEditError('Choose a category, enter a valid name if needed, and a whole number of minutes between 1 and 540.'); return;
         }
-        void changePlace(place.originalId, { ...(!place.use_place_title ? { label } : {}), minutes, category_id });
+        void changePlace(place.originalId, { ...(!place.use_place_title ? { label } : {}), minutes, category_id, cost_won });
       }}>
         <fieldset disabled={busy}>
           {!place.use_place_title && <label>Activity name<input name="label" defaultValue={place.label} required maxLength={120} autoFocus /></label>}
           <label>Category<select name="category_id" defaultValue={place.category_id ?? categories.find(c => c.slug === 'other')?.id ?? ''} required><option value="" disabled>Choose a category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>
           {categoriesError && <p role="alert">Categories could not load. Reload to try again.</p>}
           <label>Visit duration (minutes)<input name="minutes" type="number" defaultValue={place.minutes ?? 90} required min={1} max={540} step={1} /></label>
+          <StopCostFields amount={place.cost_won} />
           <div className="trip-item-actions"><button type="submit" className="primary">{busy ? 'Saving…' : 'Save changes'}</button><button type="button" onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div>
         </fieldset>
-      </form> : <><span>{place.label}<small className="muted"> · {place.category}{` · ${place.minutes ?? 90} min`}</small>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}</span><div className="trip-item-actions">
+      </form> : <><span>{place.label}<small className="muted"> · {place.category}{` · ${place.minutes ?? 90} min`} · {costLabel(place.cost_won)}</small>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}</span><div className="trip-item-actions">
         {<button disabled={busy} aria-label={`Edit ${place.label}`} onClick={() => { setEditing(place.id); setEditError(''); setNotice(''); }}>Edit</button>}
         <button disabled={busy} aria-label={`Remove ${place.label}`} onClick={() => {
           if (window.confirm(`Remove ${place.label} from this trip?`)) void changePlace(place.originalId);
@@ -97,13 +110,14 @@ export default function SavedPlaceItinerary({ trip, onSave }: {
       {Array.from({ length: trip.days }, (_, index) => {
         let time = 540;
         const stops = plan.scheduled.filter(p => p.day === index + 1);
-        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
+        const dayCost = summarizeCosts(stops);
+        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4><p className="muted">Known daily costs: {formatWon(dayCost.known)} per person{dayCost.unknown > 0 && ` · ${dayCost.unknown} with unknown cost`}</p>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
           if (position) time += 20 + paceConfig[trip.pace].buffer;
           const start = time; time += place.duration;
-          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'}</small></div></div>;
+          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{position > 0 && ' · ~20 min travel (estimate)'} · {costLabel(place.cost_won)}</small></div></div>;
         })}</section>;
       })}
-      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <p key={place.id}><strong>{place.label}</strong> · {place.reason}</p>)}</section>}
+      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <p key={place.id}><strong>{place.label}</strong> · {place.reason} · {costLabel(place.cost_won)}</p>)}</section>}
     </div>}
   </section>;
 }
