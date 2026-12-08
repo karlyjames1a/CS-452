@@ -5,12 +5,14 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   const place = { id: 'google_test_place', name: 'A Korean shrine', address: 'Jeonju, South Korea', lat: 35.8, lng: 127.1 };
   const description = 'A historic shrine with peaceful grounds.';
   await page.route('**/api/places?*', route => route.fulfill({ json: { results: route.request().url().includes('id=') ? [{ ...place, description }] : [place] } }));
+  let stopWrites = 0;
   let stops: object[] = [];
   await page.route('**/rest/v1/google_trip_stops?*', async route => {
     const method = route.request().method();
     if (method === 'POST') {
+      stopWrites++;
       const body = route.request().postDataJSON();
-      expect(Object.keys(body).sort()).toEqual(['category_id', 'cost_won', 'day', 'label', 'place_id', 'trip_id', 'use_place_title']);
+      expect(Object.keys(body).sort()).toEqual(['category_id', 'cost_won', 'day', 'label', 'place_id', 'source_url', 'trip_id', 'use_place_title']);
       expect(body.place_id).toBe(place.id);
       expect(body.cost_won).toBe(15000);
       const stop = { ...body, id: 'saved-stop' }; stops = [stop];
@@ -42,6 +44,9 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Add Google stop to trip' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Added to My map trip' })).toBeVisible();
+  await page.locator('.google-cards').getByRole('button', { name: '✓ Added to trip', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('This place has already been added to My map trip.');
+  expect(stopWrites).toBe(1);
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Find your place' })).toHaveCount(0);
@@ -85,7 +90,7 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await page.route('**/rest/v1/google_wishlist_items?*', async route => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
-      expect(body).toEqual({ place_id: place.id, label: 'My garden afternoon' });
+      expect(body).toEqual({ place_id: place.id, label: 'My garden afternoon', source_url: 'https://example.com/garden-blog' });
       wishlist = [{ id: 'wish-1', ...body }];
       await route.fulfill({ json: wishlist[0] });
     } else if (route.request().method() === 'DELETE') {
@@ -97,6 +102,7 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
       const body = route.request().postDataJSON();
       expect(body.place_id).toBe(place.id);
       expect(body.label).toBe('My garden afternoon');
+      expect(body.source_url).toBe('https://example.com/garden-blog');
       expect(body.cost_won).toBe(0);
       expect(body.use_place_title).toBe(true);
       expect(body.category_id).toBe('30000000-0000-4000-8000-000000000003');
@@ -113,6 +119,7 @@ test('Google wishlist saves without a trip, survives reload, adds to a trip and 
   await expect(card.getByText(place.description)).toBeVisible();
   await card.getByRole('button', { name: '♡ Save', exact: true }).click();
   await page.getByLabel('Your wishlist name').fill('My garden afternoon');
+  await page.getByLabel('Blog source link (optional)').fill('https://example.com/garden-blog');
   await page.getByRole('button', { name: 'Save to wishlist', exact: true }).click();
   await expect(card.getByRole('button', { name: '♥ Saved', exact: true })).toBeDisabled();
   await page.reload();

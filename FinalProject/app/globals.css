@@ -106,3 +106,15 @@
 
 .calendar-export { margin: 18px 0; }
 .calendar-export button { min-height: 44px; }
+
+.recent-searches { margin: 24px 0; }
+.recent-searches-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.recent-searches-heading h3 { margin: 0; }
+.recent-searches ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+.recent-searches li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.recent-searches li button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.recent-searches time { color: var(--muted, #737d74); font-size: .85rem; }
+
+.calendar-subscription { margin: 32px 0; padding: 24px; border: 1px solid #dfe5da; border-radius: 16px; }
+.calendar-subscription input { width: 100%; min-width: 0; }
+.calendar-subscription details { margin-top: 20px; }

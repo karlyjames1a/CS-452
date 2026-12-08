@@ -16,7 +16,7 @@ export function cityKey(city: string) {
 }
 // A matching city is a useful guard, not a guarantee that the branch is correct.
 export function destinationWarning(city: string, place: GooglePlace | undefined): string | null {
-  if (!city.trim()) return 'This trip has no destination city. Set one in Trips to check locations. Add this place anyway?';
+  if (!city.trim()) return 'A destination city is optional. Without one, we can’t check whether this place matches your trip’s location. Add this place to your selected trip?';
   if (!place) return `The location could not be verified against ${city}. Load its details or check Google Maps before continuing. Add anyway?`;
   const names = place.cityNames ?? [];
   if (place.countryCode !== 'KR' || !names.length) return `The location could not be verified against ${city}. Check the address: ${place.address}. Add anyway?`;

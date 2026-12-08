@@ -58,3 +58,7 @@ Apply `migrations/202612060005_trip_budgets.sql` for per-stop `cost_won` estimat
 `202612060007_stop_order.sql` adds nullable manual day/order overrides and an atomic `save_trip_stop_order` RPC. Apply after trip sharing; layout updates require trip access and compare the existing stop layout, visit durations, and trip day count/pace before saving. Day zero means explicitly unscheduled; null resets automatic assignment. Existing `day` values remain legacy data.
 
 Apply `migrations/202612060008_trip_destinations.sql` for shared destination settings and city-mismatch warnings before adding Google places.
+
+Apply `migrations/202612070001_calendar_subscriptions.sql` to enable owner-managed private calendar feeds. No additional environment variables are required.
+
+Apply `migrations/202612070002_blog_sources.sql` for optional article URLs on Google wishlist and trip items. Existing wishlist owner and trip member access policies apply.

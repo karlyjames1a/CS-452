@@ -12,7 +12,7 @@ test('different cities warn, with the address, while Korean and English aliases 
   assert.notEqual(cityKey('Jeju'), cityKey('Jeonju'));
 });
 test('missing destination, unknown locality, and foreign country never silently pass', () => {
-  assert.match(destinationWarning('', place)!, /no destination/);
+  assert.match(destinationWarning('', place)!, /destination city is optional/);
   assert.match(destinationWarning('Busan', { ...place, cityNames: [] })!, /could not be verified/);
   assert.match(destinationWarning('Busan', { ...place, countryCode: 'US' })!, /could not be verified/);
 });

@@ -41,3 +41,11 @@ test('requires a real start date and scheduled stops', () => {
   assert.throws(() => exportTripCalendar(trip, []), /at least one/);
   assert.throws(() => exportTripCalendar(trip, [{ id: 'a', label: 'A', planned_day: 0, stop_order: 0 }]), /at least one/);
 });
+
+test('subscription feeds stay valid when all stops or dates are removed', () => {
+  assert.equal(exportTripCalendar(trip, [], now, true).eventCount, 0);
+  const cleared = exportTripCalendar({ ...trip, start: '' }, [{ id: 'a', label: 'Museum' }], now, true);
+  assert.equal(cleared.eventCount, 0);
+  assert.match(cleared.content, /END:VCALENDAR/);
+  assert.ok(!cleared.content.includes('BEGIN:VEVENT'));
+});

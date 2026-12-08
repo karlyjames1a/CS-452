@@ -1,5 +1,5 @@
 import { paceConfig, type Schedule, type Trip } from './planner.ts';
-export type ItineraryPlace = { planned_day?: number | null; stop_order?: number | null; id: string; label: string; minutes?: number; place_id?: string; use_place_title?: boolean; category_id?: string; category?: string; cost_won?: number | null };
+export type ItineraryPlace = { source_url?: string | null; planned_day?: number | null; stop_order?: number | null; id: string; label: string; minutes?: number; place_id?: string; use_place_title?: boolean; category_id?: string; category?: string; cost_won?: number | null };
 // Honor saved overrides first, then balance newly added automatic stops.
 export function assignPlaceDays<T extends ItineraryPlace>(places: T[], days: number, pace: Trip['pace']) {
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error('Choose between 1 and 14 days.');

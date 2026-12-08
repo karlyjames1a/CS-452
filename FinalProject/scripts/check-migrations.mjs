@@ -35,6 +35,10 @@ try {
   console.log('PASS manual day/order persistence, capacity, stale saves and member access');
   await db.exec(await readFile(new URL('tests/trip_destinations.sql', folder), 'utf8'));
   console.log('PASS trip destination ownership, editor access, validation and cascade');
+  await db.exec(await readFile(new URL('tests/calendar_subscriptions.sql', folder), 'utf8'));
+  console.log('PASS private calendar feeds, owner access, live updates, rotation and revocation');
+  await db.exec(await readFile(new URL('tests/blog_source_links.sql', folder), 'utf8'));
+  console.log('PASS article URL validation, wishlist privacy, shared editing and outsider isolation');
   const tables = await db.query(`select tablename from pg_tables where schemaname = 'public' and not rowsecurity`);
   if (tables.rows.length) throw new Error('Application tables without RLS');
   await db.exec(`

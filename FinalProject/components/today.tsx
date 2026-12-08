@@ -7,6 +7,7 @@ import type { ItineraryPlace } from '../lib/saved-place-itinerary';
 import { getSupabase } from '../lib/supabase';
 import { usePlaceTitles } from '../lib/place-titles';
 import { googleDirectionsLink, googlePlaceLink } from '../lib/google-places';
+import { BlogSourceLink } from './blog-source';
 import { costLabel, formatWon, summarizeCosts } from '../lib/trip-costs';
 
 type SavedStop = ItineraryPlace & { trip_id: string };
@@ -34,7 +35,7 @@ export default function Today({ trips, onOpenTrip, onRefresh }: { trips: Trip[];
     if (!ids.length) { setLoadedKey(queryKey); return; }
     const db = getSupabase();
     if (!db) { setLoadedKey(queryKey); return; }
-    void db.from('google_trip_stops').select('id,trip_id,place_id,label,minutes,use_place_title,cost_won,planned_day,stop_order').in('trip_id', ids).order('created_at').order('id').then(({ data, error }) => {
+    void db.from('google_trip_stops').select('id,trip_id,place_id,label,minutes,use_place_title,cost_won,source_url,planned_day,stop_order').in('trip_id', ids).order('created_at').order('id').then(({ data, error }) => {
       if (!live) return;
       if (error) setError('Today’s places could not load. Please try again.');
       else { setPlaces(data ?? []); setLoadedKey(queryKey); }
@@ -57,7 +58,7 @@ export default function Today({ trips, onOpenTrip, onRefresh }: { trips: Trip[];
           {!stops.length && <p className="muted">An open day to explore. Add places in Discover or review your trip.</p>}
           <ol className="today-stops">{stops.map(stop => {
             const title = stop.use_place_title ? titles[stop.place_id!] ?? (stop.label === 'Saved place' ? 'Saved place (title unavailable)' : stop.label) : stop.label;
-            return <li key={stop.id}><div className="today-time"><time dateTime={`${date}T${clock(stop.start)}:00+09:00`}>{clock(stop.start)}</time><span className="muted">{clock(stop.finish)} finish</span></div><div className="today-stop-details"><h3>{title}</h3><p className="muted">{stop.duration} min visit · {costLabel(stop.cost_won)}</p>{stop.place_id && <div className="today-navigation"><a className="today-directions" href={googleDirectionsLink(stop.place_id, title)} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${title}`}>Directions ↗</a><a href={googlePlaceLink(stop.place_id)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${title} in Google Maps`}>Open in Google Maps ↗</a></div>}</div></li>;
+            return <li key={stop.id}><div className="today-time"><time dateTime={`${date}T${clock(stop.start)}:00+09:00`}>{clock(stop.start)}</time><span className="muted">{clock(stop.finish)} finish</span></div><div className="today-stop-details"><h3>{title}</h3><p className="muted">{stop.duration} min visit · {costLabel(stop.cost_won)}</p>{stop.place_id && <div className="today-navigation"><a className="today-directions" href={googleDirectionsLink(stop.place_id, title)} target="_blank" rel="noopener noreferrer" aria-label={`Get directions to ${title}`}>Directions ↗</a><a href={googlePlaceLink(stop.place_id)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${title} in Google Maps`}>Open in Google Maps ↗</a></div>}<BlogSourceLink url={stop.source_url} /></div></li>;
           })}</ol>
           {unscheduled > 0 && <p className="muted">{unscheduled} {unscheduled === 1 ? 'place needs' : 'places need'} more time in this trip. Open the full itinerary to review.</p>}
         </section>;
