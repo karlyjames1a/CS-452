@@ -10,4 +10,13 @@ Signed up on Naver and Kakao for APIs. Was a harder process than expected becaus
 ## 2026-12-01: 4 hours
 Had to do a lot of research into API regulations for Kakao. Changed from using Kakao Map API to Google Map API as Kakao prohibits saving locations.
 
-## Current Total Time: 9 hours
+## 2026-12-02: 1 hour
+Added in translation for the search bar. Research google image API. Will implement this nearer to the end as I don't want to exceed the API call rate.
+
+## 2026-12-6: 2 hours and 30 minutes
+Fixed how google locations were being added to the itinerary. Changed the trip titles to be automatic and added categories to classify the itinerary item.
+
+## 2026-12-7: 4 hours
+Added a Google Cloud Translation API for the search bar. Added a calendar and the option to export that calendar to outlook or google calendars. Added a manual budget option and the ability to invite friends to trips.
+
+## Current Total Time: 16 hours and 30 minutes
