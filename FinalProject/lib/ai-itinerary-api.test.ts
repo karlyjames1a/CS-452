@@ -8,11 +8,12 @@ test('AI endpoint checks access and quota, protects provider content, and reject
   const second = 'a0000000-0000-4000-8000-000000000002';
   let useTwo = false, googleAllowed = true, googleCalls = 0;
   let providerStatus = 200, blocked = false;
+  let providerReason = '';
   let allowed = true, accessible = true, calls = 0, invalid = false, incomplete = false, timeout = false, malformed = false;
   const diagnostics: unknown[][] = [];
   try {
     console.warn = (...args: unknown[]) => { diagnostics.push(args); };
-    names.forEach((n, i) => { process.env[n] = ['server-secret', 'gemini-2.5-flash-lite', 'true', 'https://ai-test.supabase.co', 'public-test', 'private-google-key'][i]; });
+    names.forEach((n, i) => { process.env[n] = ['server-secret', 'gemini-3.5-flash-lite', 'true', 'https://ai-test.supabase.co', 'public-test', 'private-google-key'][i]; });
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.includes('/auth/v1/user')) return Response.json({ id });
@@ -27,16 +28,17 @@ test('AI endpoint checks access and quota, protects provider content, and reject
         assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'private-google-key');
         return Response.json({ location: { latitude: 35, longitude: 127 } });
       }
-      assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent');
+      assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
       calls++;
       if (timeout) throw new DOMException('sensitive provider connection detail', 'TimeoutError');
-      if (providerStatus !== 200) return Response.json({ error: { message: 'sensitive provider detail' } }, { status: providerStatus });
+      if (providerStatus !== 200) return Response.json({ error: { message: 'sensitive provider detail', details: [{ reason: providerReason }] } }, { status: providerStatus });
       if (blocked) return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
       assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'server-secret');
       const body = JSON.parse(String(init?.body));
       assert.equal(body.generationConfig.responseFormat.text.mimeType, 'APPLICATION_JSON');
       assert.equal(body.generationConfig.responseFormat.text.schema.properties.placements.minItems, useTwo ? 2 : 1);
       assert.equal(body.generationConfig.maxOutputTokens, 4500);
+      assert.equal(body.generationConfig.candidateCount, undefined);
       assert.equal(url.includes('server-secret'), false);
       const prompt = body.contents[0].parts[0].text;
       assert.equal(JSON.stringify(body).includes('PRIVATE GOOGLE TITLE'), false);
@@ -78,6 +80,18 @@ test('AI endpoint checks access and quota, protects provider content, and reject
     const denied = await POST(request());
     assert.equal(denied.status, 502);
     assert.equal(JSON.stringify(await denied.json()).includes('sensitive provider detail'), false);
+    providerStatus = 404;
+    const retired = await POST(request());
+    assert.equal(retired.status, 502);
+    const retiredBody = await retired.json();
+    assert.equal(retiredBody.code, 'gemini_model_unavailable');
+    assert.match(retiredBody.error, /gemini-3.5-flash-lite/);
+    providerStatus = 400; providerReason = 'API_KEY_INVALID';
+    assert.equal((await (await POST(request())).json()).code, 'gemini_key_invalid');
+    providerStatus = 403; providerReason = 'SERVICE_DISABLED';
+    assert.equal((await (await POST(request())).json()).code, 'gemini_api_disabled');
+    providerStatus = 400; providerReason = '';
+    assert.equal((await (await POST(request())).json()).code, 'gemini_request_invalid');
     providerStatus = 200; blocked = true;
     assert.equal((await POST(request())).status, 422);
     blocked = false;
@@ -89,6 +103,7 @@ test('AI endpoint checks access and quota, protects provider content, and reject
     assert.equal(JSON.stringify(nearbyBody).includes('latitude'), false);
     assert.equal(googleCalls, 2);
     googleAllowed = false;
+    delete process.env.GEMINI_MODEL;
     const fallback = await POST(request());
     assert.equal(fallback.status, 200);
     assert.equal((await fallback.json()).proximity.applied, false);

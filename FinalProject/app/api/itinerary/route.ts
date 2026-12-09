@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(request: Request) {
-  const key = process.env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+  const key = process.env.GEMINI_API_KEY?.trim(), model = (process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite').replace(/^models\//, '');
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (process.env.AI_ENABLED !== 'true' || !key || !model || !url || !publicKey) return reply({ error: 'AI planning is not configured. Set GEMINI_API_KEY, GEMINI_MODEL, and AI_ENABLED=true on the server.' }, 503);
   const authorization = request.headers.get('authorization') ?? '';
@@ -57,10 +57,24 @@ export async function POST(request: Request) {
           // addresses, or article text to the model. Only user planning data.
           stops: places.map(p => ({ id: p.id, label: p.use_place_title ? 'Saved place' : p.label, minutes: p.minutes, category: categories.data?.find(c => c.id === p.category_id)?.name_en ?? 'Other' })),
         }) }] }],
-        generationConfig: { candidateCount: 1, maxOutputTokens: 4500, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: itinerarySchema(places.map(p => p.id), trip.days) } } },
+        generationConfig: { maxOutputTokens: 4500, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: itinerarySchema(places.map(p => p.id), trip.days) } } },
       }),
     });
-    if (!response.ok) return reply({ error: response.status === 429 ? 'Gemini quota reached. Wait for your Google API quota to reset or check your Google AI Studio limits. Your itinerary is unchanged.' : 'Gemini could not generate a plan. Check the server Gemini API key, model access, and Generative Language API settings.' }, response.status === 429 ? 429 : 502);
+    if (!response.ok) {
+      // Inspect provider codes without logging or exposing its raw error body.
+      let reasons: unknown[] = [];
+      try {
+        const rejected = await response.json();
+        if (Array.isArray(rejected?.error?.details)) reasons = rejected.error.details.map((detail: { reason?: unknown } | null) => detail?.reason);
+      } catch { /* Non-JSON provider failures still get a safe status message. */ }
+      if (response.status === 404) return failure('gemini_model_unavailable', 'The configured Gemini model is unavailable to this account. Set GEMINI_MODEL=gemini-3.5-flash-lite in Vercel and redeploy. Your saved itinerary is unchanged.');
+      if (reasons.includes('API_KEY_INVALID') || response.status === 401) return failure('gemini_key_invalid', 'Gemini rejected the API key. Check GEMINI_API_KEY in Vercel and redeploy. Your saved itinerary is unchanged.');
+      if (reasons.includes('SERVICE_DISABLED')) return failure('gemini_api_disabled', 'Enable the Generative Language API in the Google Cloud project that owns your Gemini key. Your saved itinerary is unchanged.');
+      if (response.status === 403) return failure('gemini_access_denied', 'The Gemini key or project does not permit this request. Check its API restrictions and model access. Website-restricted keys cannot be used by this server. Your saved itinerary is unchanged.');
+      if (response.status === 429) return failure('gemini_quota', 'Gemini quota reached. Wait for your Google API quota to reset or check your Google AI Studio limits. Your itinerary is unchanged.', 429);
+      if (response.status === 400) return failure('gemini_request_invalid', 'Gemini rejected the planning request format or model settings. Your saved itinerary is unchanged.');
+      return failure('gemini_unavailable', 'Gemini is temporarily unavailable. Try again later. Your saved itinerary is unchanged.');
+    }
     stage = 'gemini_response';
     const body = await response.json();
     const candidate = body.candidates?.[0];
