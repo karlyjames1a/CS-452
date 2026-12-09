@@ -1,7 +1,7 @@
 'use client';
 import { BlogSourceField, BlogSourceLink } from './blog-source';
 import { blogSourceUrl } from '../lib/blog-source';
-import RecentSearches, { useRecentSearches } from './recent-searches';
+import { useRecentSearches } from './recent-searches';
 import { StopCostFields } from './trip-budget';
 import { stopCostFromForm } from '../lib/trip-costs';
 import Script from 'next/script';
@@ -11,7 +11,7 @@ import { destinationWarning } from '../lib/trip-destination';
 import { googlePlaceLink, type GooglePlace } from '../lib/google-places';
 import { rememberPlaceTitle } from '../lib/place-titles';
 import { useTripCategories } from '../lib/trip-categories';
-export type PlaceSearchState = { query: string; results: GooglePlace[]; searched: boolean };
+export type PlaceSearchState = { rerun?: string; query: string; results: GooglePlace[]; searched: boolean };
 export const emptyPlaceSearch: PlaceSearchState = { query: '', results: [], searched: false };
 type SavedStop = { id: string; place_id: string; label: string; day: number; source_url?: string | null };
 type MapApi = {
@@ -111,6 +111,12 @@ export default function GooglePlaces({ sourceUrl, onClearSource, userId, tripId,
     catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : 'Search failed.'); }
     finally { setBusy(false); }
   }
+  const rerun = (searchState ?? localSearch).rerun;
+  useEffect(() => {
+    if (!rerun) return;
+    void search(query.trim());
+    setSearch(current => ({ ...current, rerun: undefined }));
+  }, [rerun]);
   async function refresh(stop: Pick<SavedStop, 'place_id'>) {
     setBusy(true); setError('');
     try {
@@ -164,7 +170,7 @@ export default function GooglePlaces({ sourceUrl, onClearSource, userId, tripId,
   return <section className="blog-search google-places" aria-labelledby="google-heading">
     <span className="eyebrow">{wishlistOnly ? 'KEEP YOUR GOOD FINDS' : 'TURN YOUR FINDS INTO STOPS'}</span><h2 id="google-heading">{wishlistOnly ? 'Your saved Google places' : 'Find your place'}</h2>
     {!wishlistOnly && <><p className="muted">Read a blog, then enter a place name and city here. Confirm the correct branch before adding it.</p>
-    <form className="blog-form" onSubmit={e => { e.preventDefault(); void search(); }}><label htmlFor="google-query">Place name and city<input id="google-query" placeholder="Enter a place name and city" value={query} onChange={e => setQuery(e.target.value)} minLength={2} maxLength={160} required /></label><button className="primary" disabled={busy}>Search Google places</button></form><RecentSearches history={history} busy={busy} onSearch={term => { setQuery(term); void search(term); }} /></>}
+    <form className="blog-form" onSubmit={e => { e.preventDefault(); void search(); }}><label htmlFor="google-query">Place name and city<input id="google-query" placeholder="Enter a place name and city" value={query} onChange={e => setQuery(e.target.value)} minLength={2} maxLength={160} required /></label><button className="primary" disabled={busy}>Search Google places</button></form></>}
     {!wishlistOnly && sourceUrl && <p role="status">Blog source selected: <BlogSourceLink url={sourceUrl} /> <button type="button" onClick={onClearSource}>Clear selected source</button>. This link will prefill the save form; review it before saving each place.</p>}
     {busy && <p role="status">Loading places…</p>}{(!selected || wishlistOnly) && error && <p role="alert">{error}</p>}{(!selected || wishlistOnly) && notice && <p role="status">{notice}</p>}
     {showMap && (mapKey ? <><Script id="google-maps" src={`https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key: mapKey, libraries: 'marker', v: 'weekly' })}`} strategy="afterInteractive" onReady={() => setLoaded(true)} onError={() => setError('The Google map could not load. You can still use the place links.')} /><div ref={container} className="google-map" role="region" aria-label="Google map of searched places" /></> : <p className="muted">Map setup: add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to enable the interactive Google map. Place search and Google Maps links work separately.</p>)}

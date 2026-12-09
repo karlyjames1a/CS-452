@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { getSupabase } from '../lib/supabase';
 
-export default function ProfileMenu({ username, user, onAccount }: { username: string; user: User; onAccount: () => void }) {
+export default function ProfileMenu({ username, user, onAccount, onRecentSearches }: { username: string; user: User; onAccount: () => void; onRecentSearches: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +38,7 @@ export default function ProfileMenu({ username, user, onAccount }: { username: s
     </button>
     {open && <div id="profile-options" className="profile-options" aria-label="User profile">
       <strong>{username}</strong><p className="muted">{user.email || 'Browser account'}</p>
+      <button disabled={busy} onClick={() => { setOpen(false); onRecentSearches(); }}>Recent searches</button>
       <button disabled={busy} onClick={() => { setOpen(false); onAccount(); }}>Account settings</button>
       <button disabled={busy} onClick={() => void logout()}>{busy ? 'Logging out…' : 'Log out'}</button>
       {error && <p role="alert">{error}</p>}

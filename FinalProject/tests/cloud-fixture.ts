@@ -20,6 +20,14 @@ export const test = base.extend<{ cloudFixture: void }>({
     ] }));
     await page.route('**/rest/v1/google_wishlist_items?*', route => route.fulfill({ json: [] }));
     await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: [] }));
+    const dayPaces = new Map<string, Record<string, string>>();
+    await page.route('**/rest/v1/trip_day_paces?*', route => route.fulfill({ json: [...dayPaces].flatMap(([trip_id, days]) => Object.entries(days).map(([day, pace]) => ({ trip_id, day: Number(day), pace }))) }));
+    await page.route('**/rest/v1/rpc/save_trip_day_pace', route => {
+      const args = route.request().postDataJSON();
+      const days = { ...dayPaces.get(args.target_trip), [args.target_day]: args.new_pace };
+      dayPaces.set(args.target_trip, days);
+      return route.fulfill({ json: days });
+    });
     const destinations = new Map<string, string>();
     await page.route('**/rest/v1/trip_destinations?*', async route => {
       const id = new URL(route.request().url()).searchParams.get('trip_id')?.replace('eq.', '') ?? '';

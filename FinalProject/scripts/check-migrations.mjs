@@ -27,12 +27,18 @@ try {
   }
   await db.exec(await readFile(new URL('tests/blog_translation.sql', folder), 'utf8'));
   console.log('PASS translation quota boundary and access checks');
+  await db.exec(await readFile(new URL('tests/route_limits.sql', folder), 'utf8'));
+  console.log('PASS route month/day/user quota boundaries and private counter access');
+  await db.exec(await readFile(new URL('tests/ai_itinerary.sql', folder), 'utf8'));
+  console.log('PASS AI month/day/user quotas and private counter access');
   await db.exec(await readFile(new URL('tests/trip_budgets.sql', folder), 'utf8'));
   console.log('PASS trip costs, budget ownership, validation and cascade checks');
   await db.exec(await readFile(new URL('tests/trip_sharing.sql', folder), 'utf8'));
   console.log('PASS invitation acceptance, shared editing, private wishlists, stale writes and member removal');
   await db.exec(await readFile(new URL('tests/stop_order.sql', folder), 'utf8'));
   console.log('PASS manual day/order persistence, capacity, stale saves and member access');
+  await db.exec(await readFile(new URL('tests/day_paces.sql', folder), 'utf8'));
+  console.log('PASS daily pace capacity, shared edits, stale settings and outsider isolation');
   await db.exec(await readFile(new URL('tests/trip_destinations.sql', folder), 'utf8'));
   console.log('PASS trip destination ownership, editor access, validation and cascade');
   await db.exec(await readFile(new URL('tests/calendar_subscriptions.sql', folder), 'utf8'));

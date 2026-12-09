@@ -24,9 +24,9 @@ export function useRecentSearches(kind: 'blogs' | 'places', userId?: string) {
       update([{ query: text, at: new Date().toISOString() }, ...previous.filter(entry => entry.query.toLowerCase() !== text.toLowerCase())].slice(0, 10));
     },
     clear() { update([]); },
+    refresh() { setState({ key, entries: readHistory(key) }); },
   };
 }
-export default function RecentSearches({ history, busy, onSearch }: { history: ReturnType<typeof useRecentSearches>; busy: boolean; onSearch: (query: string) => void }) {
-  if (!history.entries.length) return null;
-  return <div className="recent-searches"><div className="recent-searches-heading"><h3>Recent searches</h3><button type="button" className="text-button" onClick={history.clear}>Clear history</button></div><p className="muted">Saved on this browser. Select a search to run it again.</p><ul>{history.entries.map(entry => <li key={entry.query}><button type="button" disabled={busy} onClick={() => onSearch(entry.query)}>{entry.query}</button><time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time></li>)}</ul></div>;
+export default function RecentSearches({ history, busy, onSearch, title = 'Recent searches' }: { title?: string; history: ReturnType<typeof useRecentSearches>; busy: boolean; onSearch: (query: string) => void }) {
+  return <div className="recent-searches"><div className="recent-searches-heading"><h3>{title}</h3><button type="button" className="text-button" disabled={!history.entries.length} onClick={history.clear}>Clear {title.toLowerCase()}</button></div><p className="muted">Saved on this browser. Select a search to run it again.</p>{!history.entries.length && <p className="muted">No recent searches yet.</p>}<ul>{history.entries.map(entry => <li key={entry.query}><button type="button" disabled={busy} onClick={() => onSearch(entry.query)}>{entry.query}</button><time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time></li>)}</ul></div>;
 }

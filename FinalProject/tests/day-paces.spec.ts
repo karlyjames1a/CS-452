@@ -1,0 +1,22 @@
+import { test, expect } from './cloud-fixture';
+test('pace belongs to each day and remains after leaving Trips; failed changes keep the saved pace', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('What should we call you?').fill('DailyPlanner');
+  await page.getByRole('button', { name: /Start exploring/ }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await page.getByLabel('New trip').fill('Mixed days');
+  await page.getByRole('button', { name: /Create trip/ }).click();
+  await expect(page.getByLabel('Pace', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Pace for day 1', { exact: true }).selectOption('Chill');
+  await expect(page.getByLabel('Pace for day 1', { exact: true })).toHaveValue('Chill');
+  await page.getByLabel('Pace for day 2', { exact: true }).selectOption('Packed');
+  await expect(page.getByLabel('Pace for day 3', { exact: true })).toHaveValue('Balanced');
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  await page.getByRole('button', { name: 'Trips', exact: true }).click();
+  await expect(page.getByLabel('Pace for day 1', { exact: true })).toHaveValue('Chill');
+  await expect(page.getByLabel('Pace for day 2', { exact: true })).toHaveValue('Packed');
+  await page.route('**/rest/v1/rpc/save_trip_day_pace', route => route.fulfill({ status: 500, json: { message: 'Save failed' } }));
+  await page.getByLabel('Pace for day 1', { exact: true }).selectOption('Packed');
+  await expect(page.getByRole('alert')).toContainText('Save failed');
+  await expect(page.getByLabel('Pace for day 1', { exact: true })).toHaveValue('Chill');
+});
