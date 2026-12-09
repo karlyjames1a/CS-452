@@ -20,6 +20,12 @@ export async function POST(request: Request) {
   } catch { return reply({ error: 'Invalid planning request.' }, 400); }
   if (typeof input.tripId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.tripId)
     || (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 500))) return reply({ error: 'Choose a trip and enter up to 500 characters of preferences.' }, 400);
+  let stage = 'load_trip';
+  const failure = (code: string, error: string, status = 502) => {
+    // Fixed diagnostic codes only: never log credentials, trip data or model output.
+    console.warn('AI itinerary request failed', { stage, code });
+    return reply({ error, code }, status);
+  };
   try {
     const db = createClient(url, publicKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: authorization }, fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }) } });
     const user = await db.auth.getUser(authorization.slice(7));
@@ -39,6 +45,7 @@ export async function POST(request: Request) {
     const claim = await db.rpc('claim_ai_itinerary');
     if (claim.error) return reply({ error: 'Apply the AI itinerary usage-limit migration in Supabase first.' }, 503);
     if (claim.data !== true) return reply({ error: 'AI planning limit reached. Use the basic planner or try again later.' }, 429);
+    stage = 'openai_request';
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ model, store: false, max_output_tokens: 4500,
@@ -52,12 +59,26 @@ export async function POST(request: Request) {
       }),
     });
     if (!response.ok) return reply({ error: response.status === 429 ? 'OpenAI usage or billing limit reached. Your itinerary is unchanged.' : 'OpenAI could not generate a plan. Check the server API key and model settings.' }, response.status === 429 ? 429 : 502);
+    stage = 'openai_response';
     const body = await response.json();
     if (body.status !== 'completed') return reply({ error: 'AI planning did not finish. Your itinerary is unchanged.' }, 502);
     const content = (body.output ?? []).filter((item: { type: string }) => item.type === 'message').flatMap((item: { content?: { type: string; text?: string }[] }) => item.content ?? []);
     if (content.some((item: { type: string }) => item.type === 'refusal')) return reply({ error: 'The AI could not make this plan. Use the basic planner or revise your preferences.' }, 422);
     const text = content.filter((item: { type: string }) => item.type === 'output_text').map((item: { text: string }) => item.text).join('');
-    const placements = validateAIPlacements(JSON.parse(text).placements, trip, places);
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); }
+    catch { return failure('invalid_json', 'The AI returned an unreadable plan. Your saved itinerary is unchanged.'); }
+    stage = 'validate_plan';
+    let placements;
+    try { placements = validateAIPlacements((parsed as { placements?: unknown } | null)?.placements, trip, places); }
+    catch { return failure('invalid_placements', 'The AI suggestion did not fit your saved stops or daily pace limits. It was not applied. Try a new preview or use the basic planner.', 422); }
     return reply({ placements, layout: stopLayout(places), days: trip.days, pace: trip.pace, dayPaces: trip.dayPaces });
-  } catch { return reply({ error: 'AI planning could not finish or returned an invalid plan. Your saved itinerary is unchanged; the basic planner is still available.' }, 502); }
+  } catch (error) {
+    const name = error instanceof Error ? error.name : '';
+    if (stage === 'openai_request' || stage === 'openai_response') {
+      if (name === 'TimeoutError' || name === 'AbortError') return failure('openai_timeout', 'OpenAI took too long to respond. Your saved itinerary is unchanged. Please wait a minute before trying again.', 504);
+      return failure('openai_connection', 'The server could not receive a complete response from OpenAI. Your saved itinerary is unchanged. Please try again later.');
+    }
+    return failure('trip_load_failed', 'Trip details could not be loaded for AI planning. Refresh Trips and try again. Your saved itinerary is unchanged.', 503);
+  }
 }

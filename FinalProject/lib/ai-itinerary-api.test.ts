@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { POST } from '../app/api/itinerary/route.ts';
 test('AI endpoint checks access and quota, protects provider content, and rejects invalid plans without writes', async () => {
   const names = ['OPENAI_API_KEY', 'OPENAI_MODEL', 'AI_ENABLED', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'];
-  const original = names.map(n => process.env[n]), originalFetch = globalThis.fetch;
+  const original = names.map(n => process.env[n]), originalFetch = globalThis.fetch, originalWarn = console.warn;
   const id = 'a0000000-0000-4000-8000-000000000001';
-  let allowed = true, accessible = true, calls = 0, invalid = false, incomplete = false;
+  let allowed = true, accessible = true, calls = 0, invalid = false, incomplete = false, timeout = false, malformed = false;
+  const diagnostics: unknown[][] = [];
   try {
+    console.warn = (...args: unknown[]) => { diagnostics.push(args); };
     names.forEach((n, i) => { process.env[n] = ['server-secret', 'gpt-4.1-mini', 'true', 'https://ai-test.supabase.co', 'public-test'][i]; });
     globalThis.fetch = async (input, init) => {
       const url = String(input);
@@ -18,6 +20,7 @@ test('AI endpoint checks access and quota, protects provider content, and reject
       if (url.includes('/rest/v1/rpc/claim_ai_itinerary')) return Response.json(allowed);
       assert.equal(url, 'https://api.openai.com/v1/responses');
       calls++;
+      if (timeout) throw new DOMException('sensitive provider connection detail', 'TimeoutError');
       assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer server-secret');
       const body = JSON.parse(String(init?.body));
       assert.equal(body.store, false);
@@ -25,6 +28,7 @@ test('AI endpoint checks access and quota, protects provider content, and reject
       assert.equal(body.text.format.strict, true);
       assert.equal(JSON.stringify(body).includes('PRIVATE GOOGLE TITLE'), false);
       assert.equal(JSON.parse(body.input).stops[0].category, 'Food');
+      if (malformed) return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{invalid' }] }] });
       return Response.json({ status: incomplete ? 'incomplete' : 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ placements: [{ id: invalid ? 'invented' : id, planned_day: 1, stop_order: 0 }] }) }] }] });
     };
     const request = (auth = true) => new Request('http://localhost/api/itinerary', { method: 'POST', headers: auth ? { Authorization: 'Bearer token' } : {}, body: JSON.stringify({ tripId: id, preferences: 'Food first' }) });
@@ -39,12 +43,25 @@ test('AI endpoint checks access and quota, protects provider content, and reject
     assert.equal(response.status, 200);
     assert.equal((await response.json()).placements[0].id, id);
     invalid = true;
-    assert.equal((await POST(request())).status, 502);
+    const invalidResponse = await POST(request());
+    assert.equal(invalidResponse.status, 422);
+    assert.equal((await invalidResponse.json()).code, 'invalid_placements');
     invalid = false; incomplete = true;
     assert.equal((await POST(request())).status, 502);
-    assert.equal(calls, 3);
+    incomplete = false; timeout = true;
+    const timeoutResponse = await POST(request());
+    assert.equal(timeoutResponse.status, 504);
+    assert.equal((await timeoutResponse.json()).code, 'openai_timeout');
+    timeout = false; malformed = true;
+    assert.equal((await (await POST(request())).json()).code, 'invalid_json');
+    assert.equal(calls, 5);
+    const logs = JSON.stringify(diagnostics);
+    assert.equal(logs.includes('server-secret'), false);
+    assert.equal(logs.includes('PRIVATE GOOGLE TITLE'), false);
+    assert.equal(logs.includes('sensitive provider connection detail'), false);
   } finally {
     globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
     names.forEach((n, i) => { if (original[i] === undefined) delete process.env[n]; else process.env[n] = original[i]; });
   }
 });
