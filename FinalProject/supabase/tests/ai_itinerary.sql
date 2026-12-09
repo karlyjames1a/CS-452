@@ -36,6 +36,17 @@ delete from private.ai_itinerary_usage;
 insert into private.ai_itinerary_usage values ('user-day:a0000000-0000-4000-8000-000000000001:'||to_char(now() at time zone 'UTC','YYYY-MM-DD'),3);
 set local role authenticated;
 do $$ begin
-  if public.claim_ai_itinerary() then raise exception 'User day limit exceeded'; end if;
+  if not public.claim_ai_itinerary() then raise exception 'Retired user daily cap still enforced'; end if;
+end $$;
+reset role;
+-- A single user can generate more than three times, respecting the minute cap.
+do $$ declare attempt integer; begin
+  for attempt in 1..4 loop
+    delete from private.ai_itinerary_usage where bucket like 'user-minute:%';
+    if not public.claim_ai_itinerary() then raise exception 'User blocked by retired daily limit'; end if;
+  end loop;
+  if (select attempts from private.ai_itinerary_usage where bucket='day:'||to_char(now() at time zone 'UTC','YYYY-MM-DD'))<>5 then
+    raise exception 'Global daily accounting changed';
+  end if;
 end $$;
 rollback;

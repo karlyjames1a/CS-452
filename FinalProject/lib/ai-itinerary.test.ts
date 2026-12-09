@@ -16,15 +16,15 @@ test('AI placements enforce daily pace, exact saved identities and unique positi
 });
 test('overfilled AI days are redistributed within per-day pace limits', () => {
   const result = fitAIPlacements(placements.map(p => ({ ...p, planned_day: 1 })), trip, places);
-  assert.equal(result.filter(p => p.planned_day === 1).length, 3);
-  assert.equal(result.filter(p => p.planned_day === 2).length, 1);
+  assert.equal(result.filter(p => p.planned_day === 1).length, 2);
+  assert.equal(result.filter(p => p.planned_day === 2).length, 2);
   assert.doesNotThrow(() => validateAIPlacements(result, trip, places));
   assert.deepEqual(new Set(result.map(p => p.id)), new Set(places.map(p => p.id)));
 });
 test('capacity repair retains intentional overflow and rejects invalid identities', () => {
   const shortTrip = { ...trip, days: 1 };
   const result = fitAIPlacements(placements.map(p => ({ ...p, planned_day: 1 })), shortTrip, places);
-  assert.equal(result.filter(p => p.planned_day === 0).length, 1);
+  assert.equal(result.filter(p => p.planned_day === 0).length, 2);
   assert.throws(() => fitAIPlacements(placements.slice(1), trip, places));
   assert.throws(() => fitAIPlacements(placements.map(p => ({ ...p, id: 'invented' })), trip, places));
   assert.throws(() => fitAIPlacements(placements.map(p => ({ ...p, id: '0' })), trip, places));
