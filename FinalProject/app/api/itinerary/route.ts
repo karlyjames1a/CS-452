@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { dayPace, paceConfig, type Trip } from '../../../lib/planner.ts';
 import { stopLayout } from '../../../lib/saved-place-itinerary.ts';
-import { itinerarySchema, validateAIPlacements } from '../../../lib/ai-itinerary.ts';
+import { fitAIPlacements, itinerarySchema, validateAIPlacements } from '../../../lib/ai-itinerary.ts';
 import { groupNearbyStops, loadTripCoordinates } from '../../../lib/proximity-planner.ts';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -72,8 +72,14 @@ export async function POST(request: Request) {
     catch { return failure('invalid_json', 'The AI returned an unreadable plan. Your saved itinerary is unchanged.'); }
     stage = 'validate_plan';
     let placements;
+    let adjustment: string | undefined;
     try { placements = validateAIPlacements((parsed as { placements?: unknown } | null)?.placements, trip, places); }
-    catch { return failure('invalid_placements', 'The AI suggestion did not fit your saved stops or daily pace limits. It was not applied. Try a new preview or edit your current itinerary.', 422); }
+    catch {
+      try {
+        placements = fitAIPlacements((parsed as { placements?: unknown } | null)?.placements, trip, places);
+        adjustment = 'The AI overfilled a day. Stops were redistributed to fit daily pace limits; stops that could not fit are in Needs more time. Review before applying.';
+      } catch { return failure('invalid_placements', 'The AI suggestion did not match your saved stops. It was not applied. Try a new preview or edit your current itinerary.', 422); }
+    }
     stage = 'group_nearby';
     let proximity = { applied: false, message: 'Nearby grouping was turned off. This is an AI-only suggestion.' };
     if (input.groupNearby !== false) {
@@ -88,7 +94,7 @@ export async function POST(request: Request) {
         proximity = { applied: false, message: places.length < 2 ? 'Add at least two stops to group nearby places.' : places.length > 20 ? 'Nearby grouping supports up to 20 stops. This preview uses the AI-only plan.' : 'Nearby grouping was unavailable because some locations could not be checked, the Google key is missing, or a lookup limit was reached. This preview uses the AI-only plan.' };
       }
     }
-    return reply({ placements, layout: stopLayout(places), days: trip.days, pace: trip.pace, dayPaces: trip.dayPaces, proximity });
+    return reply({ placements, layout: stopLayout(places), days: trip.days, pace: trip.pace, dayPaces: trip.dayPaces, proximity, adjustment });
   } catch (error) {
     const name = error instanceof Error ? error.name : '';
     if (stage === 'openai_request' || stage === 'openai_response') {

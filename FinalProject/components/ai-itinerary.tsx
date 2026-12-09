@@ -49,6 +49,7 @@ export default function AIItinerary({ trip, places, labels, disabled, onApply, o
     {places.length > 60 && <p className="muted">AI planning supports up to 60 saved stops per trip.</p>}
     {error && <p role="alert">{error}</p>}
     {proposal && preview && <div aria-label="AI itinerary suggestion">
+      {proposal.adjustment && <p role="status">{proposal.adjustment}</p>}
       {proposal.proximity && <p role="status">{proposal.proximity.message}</p>}
       {proposal.proximity?.applied && <p className="muted">Location information: Google Maps · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noreferrer">Terms</a></p>}
       <p className="muted">This suggestion uses basic travel allowances. Check actual routes and opening hours before traveling. Applying it replaces your current manual days and order, including stops previously kept in Needs more time.</p>
