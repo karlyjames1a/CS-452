@@ -10,7 +10,6 @@ export default function AIItinerary({ trip, places, labels, disabled, onApply }:
   onApply: (proposal: AIProposal) => Promise<boolean>;
 }) {
   const [preferences, setPreferences] = useState('');
-  const [groupNearby, setGroupNearby] = useState(true);
   const [proposal, setProposal] = useState<AIProposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +26,7 @@ export default function AIItinerary({ trip, places, labels, disabled, onApply }:
       const session = await getSupabase()?.auth.getSession();
       const token = session?.data.session?.access_token;
       if (!token) throw new Error('Sign in to create an AI itinerary.');
-      const response = await fetch('/api/itinerary', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ tripId: trip.id, preferences, groupNearby }), cache: 'no-store', signal: request.signal });
+      const response = await fetch('/api/itinerary', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ tripId: trip.id, preferences, groupNearby: true }), cache: 'no-store', signal: request.signal });
       const body = await response.json();
       if (request.signal.aborted || latest.current !== key) return;
       if (!response.ok) throw new Error(body.error ?? 'AI planning could not finish.');
@@ -42,8 +41,7 @@ export default function AIItinerary({ trip, places, labels, disabled, onApply }:
     <h3>Plan with AI</h3>
     <p className="muted">Arrange your saved stops around categories, visit lengths, and each day’s pace. Review the suggestion before replacing your current days and order.</p>
     <label>Planning preferences (optional)<textarea value={preferences} maxLength={500} disabled={busy || disabled} placeholder="For example: spread food stops throughout the day and leave the last day lighter." onChange={e => { setPreferences(e.target.value); setProposal(null); }} /></label>
-    <label><input type="checkbox" checked={groupNearby} disabled={busy || disabled} onChange={e => { setGroupNearby(e.target.checked); setProposal(null); }} /> Group nearby stops</label>
-    <p className="muted">For trips with 2–20 stops, nearby grouping checks Google locations and prioritizes shorter distances while keeping daily stop counts and pace limits. This can change the AI’s preferred order. Each checked location uses a Google Places lookup; existing usage limits apply. Coordinates stay in memory and are not sent to OpenAI.</p>
+    <p className="muted">Nearby grouping is automatic for trips with 2–20 stops. It checks Google locations and prioritizes shorter distances while keeping daily stop counts and pace limits. This can change the AI’s preferred order. Each checked location uses a Google Places lookup; existing usage limits apply. Coordinates stay in memory and are not sent to OpenAI.</p>
     <p className="muted">Your trip title, preferences, user-written activity names, categories, and durations are sent to OpenAI. Google titles, descriptions, and blog content are not sent. API usage is billed separately; generation limits apply.</p>
     <button disabled={busy || disabled || !places.length || places.length > 60} onClick={() => void generate()}>{busy ? 'Creating AI preview…' : 'Create AI itinerary preview'}</button>
     {places.length > 60 && <p className="muted">AI planning supports up to 60 saved stops per trip.</p>}
