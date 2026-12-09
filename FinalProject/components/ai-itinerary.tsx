@@ -5,9 +5,10 @@ import { planTripPlaces, stopLayout, type ItineraryPlace } from '../lib/saved-pl
 import { type Trip } from '../lib/planner';
 import { validateAIPlacements, type AIProposal } from '../lib/ai-itinerary';
 
-export default function AIItinerary({ trip, places, labels, disabled, onApply }: {
+export default function AIItinerary({ trip, places, labels, disabled, onApply, onPreviewChange }: {
   trip: Trip; places: ItineraryPlace[]; labels: ItineraryPlace[]; disabled: boolean;
   onApply: (proposal: AIProposal) => Promise<boolean>;
+  onPreviewChange: (visible: boolean) => void;
 }) {
   const [preferences, setPreferences] = useState('');
   const [proposal, setProposal] = useState<AIProposal | null>(null);
@@ -16,6 +17,7 @@ export default function AIItinerary({ trip, places, labels, disabled, onApply }:
   const controller = useRef<AbortController | null>(null);
   const key = JSON.stringify([trip.id, trip.title, trip.days, trip.pace, trip.dayPaces, places]);
   const latest = useRef(key); latest.current = key;
+  useEffect(() => { onPreviewChange(proposal !== null); return () => onPreviewChange(false); }, [proposal, onPreviewChange]);
   useEffect(() => { controller.current?.abort(); controller.current = null; setBusy(false); setProposal(null); setError(''); }, [key]);
   useEffect(() => () => controller.current?.abort(), []);
   async function generate() {

@@ -30,6 +30,7 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
   const moving = useRef(false);
   const [editError, setEditError] = useState('');
   const [notice, setNotice] = useState('');
+  const [previewVisible, setPreviewVisible] = useState(false);
   const { categories, categoriesError } = useTripCategories();
   const { titles, titlesFailed, retryTitles } = usePlaceTitles((googlePlaces ?? []).filter(p => p.use_place_title && p.place_id).map(p => p.place_id!));
   useEffect(() => {
@@ -94,11 +95,11 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
   }
   return <section aria-label="Your place itinerary" aria-busy={busy}>
     <TripBudget key={trip.id} tripId={trip.id} places={googlePlaces} />
-    <h3>Selected places <span className="count">{selected.length}</span></h3>
     {!selected.length && <p className="muted">Add places from Discover or Wishlist to start planning.</p>}
     {editError && <p role="alert">{editError} <button disabled={busy} onClick={() => window.location.reload()}>Reload itinerary</button></p>}
     {notice && <p role="status">{notice}</p>}
     {titlesFailed && <p role="alert">Some place titles could not load. Your saved places are still in the itinerary. <button onClick={retryTitles}>Retry place titles</button></p>}
+    <details><summary>Manage saved places ({selected.length})</summary>
     <ul className="selected-list trip-items">{selected.map(place => <li key={place.id}>
       {editing === place.id ? <form aria-label={`Edit ${place.label}`} onSubmit={event => {
         event.preventDefault();
@@ -137,7 +138,8 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
         }}>Remove</button>
       </div></>}
     </li>)}</ul>
-    <AIItinerary trip={trip} places={googlePlaces} labels={displayPlaces} disabled={busy || editing !== null || travel.busy} onApply={proposal => saveOrder(proposal.placements, proposal)} />
+    </details>
+    <AIItinerary trip={trip} places={googlePlaces} labels={displayPlaces} disabled={busy || editing !== null || travel.busy} onApply={proposal => saveOrder(proposal.placements, proposal)} onPreviewChange={setPreviewVisible} />
     <div className="calendar-export">
       <button disabled={!trip.start || !plan.scheduled.length || busy || editing !== null} onClick={() => {
         let url: string | undefined;
@@ -156,7 +158,7 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
       {!trip.start && <p className="muted">Set a trip start date to enable calendar export.</p>}
     </div>
     {trip.access !== 'editor' && <CalendarSubscription key={trip.id} tripId={trip.id} canCreate={!!trip.start && plan.scheduled.length > 0} />}
-    <div className="schedule"><div className="section-title"><h3>Current itinerary</h3></div>
+    <div className="schedule" hidden={previewVisible}><div className="section-title"><h3>Your itinerary</h3></div>
       <p className="muted">Create and review an AI preview above, then apply it to update this itinerary. You can still move stops between days, adjust their order, and edit visit durations. Those changes save immediately and are shared with trip members. Travel starts with a 20-minute allowance plus a pace buffer; calculate travel times below for Google estimates. Check actual routes and opening hours before traveling.</p>
       <RouteTravel travel={travel} places={displayPlaces} />
       <OpeningHours key={trip.id} visits={Array.from({ length: trip.days }, (_, index) => {
