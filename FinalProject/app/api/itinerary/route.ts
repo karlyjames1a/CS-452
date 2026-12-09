@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { dayPace, paceConfig, type Trip } from '../../../lib/planner.ts';
 import { stopLayout } from '../../../lib/saved-place-itinerary.ts';
 import { itinerarySchema, validateAIPlacements } from '../../../lib/ai-itinerary.ts';
+import { groupNearbyStops, loadTripCoordinates } from '../../../lib/proximity-planner.ts';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   if (process.env.AI_ENABLED !== 'true' || !key || !model || !url || !publicKey) return reply({ error: 'AI planning is not configured. Set OPENAI_API_KEY, OPENAI_MODEL, and AI_ENABLED=true on the server.' }, 503);
   const authorization = request.headers.get('authorization') ?? '';
   if (!/^Bearer \S+$/.test(authorization)) return reply({ error: 'Sign in to create an AI itinerary.' }, 401);
-  let input: { tripId?: unknown; preferences?: unknown };
+  let input: { tripId?: unknown; preferences?: unknown; groupNearby?: unknown };
   try {
     const raw = await request.text();
     if (raw.length > 4000) return reply({ error: 'Enter up to 500 characters of planning preferences.' }, 400);
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
     if (!input || typeof input !== 'object') throw new Error();
   } catch { return reply({ error: 'Invalid planning request.' }, 400); }
   if (typeof input.tripId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.tripId)
+    || (input.groupNearby !== undefined && typeof input.groupNearby !== 'boolean')
     || (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 500))) return reply({ error: 'Choose a trip and enter up to 500 characters of preferences.' }, 400);
   let stage = 'load_trip';
   const failure = (code: string, error: string, status = 502) => {
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
     const savedTrip = await db.from('trips').select('id,title,day_count,start_date,pace').eq('id', input.tripId).single();
     if (savedTrip.error || !savedTrip.data) return reply({ error: 'This trip is not accessible to your account.' }, 403);
     const [stops, paces, categories] = await Promise.all([
-      db.from('google_trip_stops').select('id,label,minutes,planned_day,stop_order,category_id,use_place_title').eq('trip_id', input.tripId).order('created_at').order('id').limit(61),
+      db.from('google_trip_stops').select('id,place_id,label,minutes,planned_day,stop_order,category_id,use_place_title').eq('trip_id', input.tripId).order('created_at').order('id').limit(61),
       db.from('trip_day_paces').select('day,pace').eq('trip_id', input.tripId),
       db.from('categories').select('id,name_en'),
     ]);
@@ -44,7 +46,7 @@ export async function POST(request: Request) {
     const trip: Trip = { id: t.id, title: t.title, days: t.day_count, start: t.start_date ?? '', pace: t.pace, selected: [], dayPaces: Object.fromEntries((paces.data ?? []).map(p => [String(p.day), p.pace])) };
     const claim = await db.rpc('claim_ai_itinerary');
     if (claim.error) return reply({ error: 'Apply the AI itinerary usage-limit migration in Supabase first.' }, 503);
-    if (claim.data !== true) return reply({ error: 'AI planning limit reached. Use the basic planner or try again later.' }, 429);
+    if (claim.data !== true) return reply({ error: 'AI planning limit reached. Edit your current itinerary or try again later.' }, 429);
     stage = 'openai_request';
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(25000),
@@ -63,7 +65,7 @@ export async function POST(request: Request) {
     const body = await response.json();
     if (body.status !== 'completed') return reply({ error: 'AI planning did not finish. Your itinerary is unchanged.' }, 502);
     const content = (body.output ?? []).filter((item: { type: string }) => item.type === 'message').flatMap((item: { content?: { type: string; text?: string }[] }) => item.content ?? []);
-    if (content.some((item: { type: string }) => item.type === 'refusal')) return reply({ error: 'The AI could not make this plan. Use the basic planner or revise your preferences.' }, 422);
+    if (content.some((item: { type: string }) => item.type === 'refusal')) return reply({ error: 'The AI could not make this plan. Edit your current itinerary or revise your preferences.' }, 422);
     const text = content.filter((item: { type: string }) => item.type === 'output_text').map((item: { text: string }) => item.text).join('');
     let parsed: unknown;
     try { parsed = JSON.parse(text); }
@@ -71,8 +73,22 @@ export async function POST(request: Request) {
     stage = 'validate_plan';
     let placements;
     try { placements = validateAIPlacements((parsed as { placements?: unknown } | null)?.placements, trip, places); }
-    catch { return failure('invalid_placements', 'The AI suggestion did not fit your saved stops or daily pace limits. It was not applied. Try a new preview or use the basic planner.', 422); }
-    return reply({ placements, layout: stopLayout(places), days: trip.days, pace: trip.pace, dayPaces: trip.dayPaces });
+    catch { return failure('invalid_placements', 'The AI suggestion did not fit your saved stops or daily pace limits. It was not applied. Try a new preview or edit your current itinerary.', 422); }
+    stage = 'group_nearby';
+    let proximity = { applied: false, message: 'Nearby grouping was turned off. This is an AI-only suggestion.' };
+    if (input.groupNearby !== false) {
+      const coordinates = await loadTripCoordinates(places, process.env.GOOGLE_PLACES_API_KEY, async () => {
+        const reservation = await db.rpc('claim_google_search');
+        return !reservation.error && reservation.data === true;
+      });
+      if (coordinates.size === places.length && places.length >= 2) {
+        placements = groupNearbyStops(trip, places, placements, coordinates);
+        proximity = { applied: true, message: 'Nearby stops were grouped using Google Maps locations and straight-line distance. Day assignments and order may differ from the AI suggestion. Check actual travel times with the route preview.' };
+      } else {
+        proximity = { applied: false, message: places.length < 2 ? 'Add at least two stops to group nearby places.' : places.length > 20 ? 'Nearby grouping supports up to 20 stops. This preview uses the AI-only plan.' : 'Nearby grouping was unavailable because some locations could not be checked, the Google key is missing, or a lookup limit was reached. This preview uses the AI-only plan.' };
+      }
+    }
+    return reply({ placements, layout: stopLayout(places), days: trip.days, pace: trip.pace, dayPaces: trip.dayPaces, proximity });
   } catch (error) {
     const name = error instanceof Error ? error.name : '';
     if (stage === 'openai_request' || stage === 'openai_response') {

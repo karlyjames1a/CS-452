@@ -31,7 +31,5 @@ test('manual days and within-day order persist after reload; failed moves keep t
   await page.getByRole('button', { name: 'Move C earlier', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('trip changed');
   await expect(day2.locator('.stop strong')).toHaveText(['B', 'C', 'D']);
-  reject = false;
-  await page.getByRole('button', { name: 'Use automatic days and order', exact: true }).click();
-  await expect(day2.locator('.stop strong')).toHaveText(['B', 'D']);
+  await expect(page.getByRole('button', { name: 'Use automatic days and order', exact: true })).toHaveCount(0);
 });

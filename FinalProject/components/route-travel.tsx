@@ -46,16 +46,28 @@ export function useRouteTravel(trip: Trip, places: ItineraryPlace[]) {
     } catch (e) { if (!request.signal.aborted && currentKey.current === key) setError((e as Error).message); }
     finally { if (controller.current === request) { controller.current = null; setBusy(false); } }
   }
-  return { mode, setMode, times, busy, error, calculate, count: legs.length };
+  return { mode, setMode, times, busy, error, calculate, legs, count: legs.length };
 }
-export default function RouteTravel({ travel }: { travel: ReturnType<typeof useRouteTravel> }) {
+export default function RouteTravel({ travel, places }: { travel: ReturnType<typeof useRouteTravel>; places: ItineraryPlace[] }) {
+  const labels = new Map(places.map(p => [p.id, p.label]));
+  const hasResults = Object.keys(travel.times).length > 0;
   return <section className="day" aria-label="Travel times">
     <h4>Travel times</h4>
     <label>Travel mode<select value={travel.mode} disabled={travel.busy} onChange={e => travel.setMode(e.target.value as TravelMode)}><option value="TRANSIT">Public transit</option><option value="WALK">Walking</option><option value="DRIVE">Driving</option></select></label>
     <button disabled={travel.busy || !travel.count} onClick={() => void travel.calculate()}>{travel.busy ? 'Calculating travel times…' : 'Calculate travel times'}</button>
+    {hasResults && <>
+      <p role="status">Google travel estimates loaded for {Object.keys(travel.times).length} routes.</p>
+      <ul aria-label="Travel time estimates">{travel.legs.map(leg => {
+        const minutes = travel.times[routeKey(leg.from.place_id, leg.to.place_id)];
+        return <li key={`${leg.from.day}:${leg.from.originalId}:${leg.to.originalId}`}>
+          <strong>{labels.get(leg.from.originalId) ?? leg.from.label} → {labels.get(leg.to.originalId) ?? leg.to.label}</strong>
+          <p>Day {leg.from.day} · {minutes ?? 20} min · {minutes !== undefined ? 'Google estimate' : 'Fallback estimate'} · {travel.mode === 'WALK' ? 'Walking' : travel.mode === 'DRIVE' ? 'Driving' : 'Public transit'}</p>
+        </li>;
+      })}</ul>
+      <p className="muted">These are travel times only. Your pace buffer is added separately.</p>
+    </>}
     <p className="muted">Google estimates update the visit times below, keeping your days and order. Unavailable routes use a labeled 20-minute fallback. Your pace buffer is added separately. Transit reflects the time you check, not a future departure; driving excludes live traffic. Coverage varies in Korea.</p>
     <p className="muted">Estimates stay in memory for this view. Today and calendar subscriptions keep the basic allowances. Each leg checked uses one Routes API request; browsing makes none.</p>
-    {!!Object.keys(travel.times).length && <p role="status">Google travel estimates loaded for {Object.keys(travel.times).length} routes.</p>}
     {travel.error && <p role="alert">{travel.error} Unchecked routes use the fallback.</p>}
     {!travel.count && <p className="muted">Schedule at least two places on the same day to calculate travel.</p>}
     <p className="muted">Google Maps · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Terms</a></p>

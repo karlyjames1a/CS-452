@@ -2,22 +2,30 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { POST } from '../app/api/itinerary/route.ts';
 test('AI endpoint checks access and quota, protects provider content, and rejects invalid plans without writes', async () => {
-  const names = ['OPENAI_API_KEY', 'OPENAI_MODEL', 'AI_ENABLED', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'];
+  const names = ['OPENAI_API_KEY', 'OPENAI_MODEL', 'AI_ENABLED', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'GOOGLE_PLACES_API_KEY'];
   const original = names.map(n => process.env[n]), originalFetch = globalThis.fetch, originalWarn = console.warn;
   const id = 'a0000000-0000-4000-8000-000000000001';
+  const second = 'a0000000-0000-4000-8000-000000000002';
+  let useTwo = false, googleAllowed = true, googleCalls = 0;
   let allowed = true, accessible = true, calls = 0, invalid = false, incomplete = false, timeout = false, malformed = false;
   const diagnostics: unknown[][] = [];
   try {
     console.warn = (...args: unknown[]) => { diagnostics.push(args); };
-    names.forEach((n, i) => { process.env[n] = ['server-secret', 'gpt-4.1-mini', 'true', 'https://ai-test.supabase.co', 'public-test'][i]; });
+    names.forEach((n, i) => { process.env[n] = ['server-secret', 'gpt-4.1-mini', 'true', 'https://ai-test.supabase.co', 'public-test', 'private-google-key'][i]; });
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.includes('/auth/v1/user')) return Response.json({ id });
       if (url.includes('/rest/v1/trips?')) return accessible ? Response.json({ id, title: 'My trip', day_count: 1, start_date: null, pace: 'Balanced' }) : Response.json({ message: 'denied' }, { status: 403 });
-      if (url.includes('/rest/v1/google_trip_stops?')) return Response.json([{ id, label: 'PRIVATE GOOGLE TITLE', minutes: 90, planned_day: null, stop_order: null, category_id: 'food', use_place_title: true }]);
+      if (url.includes('/rest/v1/google_trip_stops?')) return Response.json((useTwo ? [id, second] : [id]).map(id => ({ id, place_id: `google_${id}`, label: 'PRIVATE GOOGLE TITLE', minutes: 90, planned_day: null, stop_order: null, category_id: 'food', use_place_title: true })));
       if (url.includes('/rest/v1/trip_day_paces?')) return Response.json([]);
       if (url.includes('/rest/v1/categories?')) return Response.json([{ id: 'food', name_en: 'Food' }]);
       if (url.includes('/rest/v1/rpc/claim_ai_itinerary')) return Response.json(allowed);
+      if (url.includes('/rest/v1/rpc/claim_google_search')) return Response.json(googleAllowed);
+      if (url.startsWith('https://places.googleapis.com/v1/places/google_')) {
+        googleCalls++;
+        assert.equal(new Headers(init?.headers).get('X-Goog-Api-Key'), 'private-google-key');
+        return Response.json({ location: { latitude: 35, longitude: 127 } });
+      }
       assert.equal(url, 'https://api.openai.com/v1/responses');
       calls++;
       if (timeout) throw new DOMException('sensitive provider connection detail', 'TimeoutError');
@@ -27,9 +35,11 @@ test('AI endpoint checks access and quota, protects provider content, and reject
       assert.equal(body.model, 'gpt-4.1-mini');
       assert.equal(body.text.format.strict, true);
       assert.equal(JSON.stringify(body).includes('PRIVATE GOOGLE TITLE'), false);
+      assert.equal(body.input.includes('latitude'), false);
+      assert.equal(body.input.includes('google_'), false);
       assert.equal(JSON.parse(body.input).stops[0].category, 'Food');
       if (malformed) return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{invalid' }] }] });
-      return Response.json({ status: incomplete ? 'incomplete' : 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ placements: [{ id: invalid ? 'invented' : id, planned_day: 1, stop_order: 0 }] }) }] }] });
+      return Response.json({ status: incomplete ? 'incomplete' : 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ placements: (useTwo ? [id, second] : [id]).map((id, i) => ({ id: invalid ? 'invented' : id, planned_day: 1, stop_order: i })) }) }] }] });
     };
     const request = (auth = true) => new Request('http://localhost/api/itinerary', { method: 'POST', headers: auth ? { Authorization: 'Bearer token' } : {}, body: JSON.stringify({ tripId: id, preferences: 'Food first' }) });
     assert.equal((await POST(request(false))).status, 401);
@@ -55,6 +65,18 @@ test('AI endpoint checks access and quota, protects provider content, and reject
     timeout = false; malformed = true;
     assert.equal((await (await POST(request())).json()).code, 'invalid_json');
     assert.equal(calls, 5);
+    malformed = false; useTwo = true;
+    const nearby = await POST(request());
+    assert.equal(nearby.status, 200);
+    const nearbyBody = await nearby.json();
+    assert.equal(nearbyBody.proximity.applied, true);
+    assert.equal(JSON.stringify(nearbyBody).includes('latitude'), false);
+    assert.equal(googleCalls, 2);
+    googleAllowed = false;
+    const fallback = await POST(request());
+    assert.equal(fallback.status, 200);
+    assert.equal((await fallback.json()).proximity.applied, false);
+    assert.equal(googleCalls, 2);
     const logs = JSON.stringify(diagnostics);
     assert.equal(logs.includes('server-secret'), false);
     assert.equal(logs.includes('PRIVATE GOOGLE TITLE'), false);

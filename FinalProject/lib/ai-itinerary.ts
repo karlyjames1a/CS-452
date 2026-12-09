@@ -2,6 +2,7 @@ import { dayPace, paceConfig, type Trip } from './planner.ts';
 import type { ItineraryPlace, StopPlacement } from './saved-place-itinerary.ts';
 
 export type AIProposal = {
+  proximity?: { applied: boolean; message: string };
   placements: StopPlacement[];
   layout: { id: string; planned_day: number | null; stop_order: number | null; minutes: number }[];
   days: number;

@@ -53,16 +53,13 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await expect(page.getByRole('heading', { name: 'Your Google stops' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Your place itinerary' })).toContainText('A Korean shrine');
   await expect(page.locator('.trip-items')).toContainText('Food');
-  const previewButton = page.getByRole('button', { name: 'Create itinerary preview ↗' });
-  await expect(previewButton).toBeEnabled();
-  await previewButton.click();
-  await expect(page.getByRole('heading', { name: 'Itinerary preview', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create AI itinerary preview' })).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Current itinerary', exact: true })).toBeVisible();
   await expect(page.locator('.stop').filter({ hasText: 'A Korean shrine' })).toContainText('09:00');
-  await page.getByRole('button', { name: 'Save itinerary', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Current itinerary', exact: true })).toBeVisible();
   await expect(page.locator('.stop').filter({ hasText: 'A Korean shrine' })).toContainText('09:00');
 
   await expect(page.locator('.google-map')).toHaveCount(0);
@@ -74,7 +71,7 @@ test('Google places can be confirmed, saved by ID, reopened and removed without 
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Remove A Korean shrine' }).click();
-  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Create AI itinerary preview' })).toBeDisabled();
 });
 
 test('Google wishlist saves without a trip, survives reload, adds to a trip and removes independently', async ({ page }) => {
@@ -260,11 +257,22 @@ test('saved place itinerary automatically spreads days and adapts to trip settin
 });
 
 
-test('Google places share one preview and one daily time budget', async ({ page }) => {
-  await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: [
+test('Google places use one AI generation flow and one current itinerary', async ({ page }) => {
+  let mixedStops = [
     { id: 'mixed-stop-1', label: 'Lunch', place_id: 'lunch_place', day: 1 },
     { id: 'mixed-stop-2', label: 'Garden visit', place_id: 'garden_place', day: 1 },
-  ] }));
+  ];
+  await page.route('**/rest/v1/google_trip_stops?*', route => route.fulfill({ json: mixedStops }));
+  await page.route('**/api/itinerary', route => route.fulfill({ json: {
+    placements: mixedStops.map((p, i) => ({ id: p.id, planned_day: 1, stop_order: i })),
+    layout: mixedStops.map(p => ({ id: p.id, planned_day: null, stop_order: null, minutes: 90 })),
+    days: 1, pace: 'Balanced', dayPaces: {},
+  } }));
+  await page.route('**/rest/v1/rpc/save_trip_stop_order', route => {
+    const { placements } = route.request().postDataJSON();
+    mixedStops = mixedStops.map(p => ({ ...p, ...placements.find((s: { id: string }) => s.id === p.id) }));
+    return route.fulfill({ json: placements });
+  });
   await page.goto('/');
   await page.getByLabel('What should we call you?').fill('MixedPlanner');
   await page.getByRole('button', { name: /Start exploring/ }).click();
@@ -273,13 +281,16 @@ test('Google places share one preview and one daily time budget', async ({ page 
   await page.getByRole('button', { name: /Create trip/ }).click();
   await page.getByLabel('Days', { exact: true }).fill('1');
   const plan = page.getByRole('region', { name: 'Your place itinerary' });
-  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Create itinerary preview ↗' }).click();
+  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create AI itinerary preview' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Create AI itinerary preview' }).click();
+  await expect(page.getByLabel('AI itinerary suggestion')).toBeVisible();
   await expect(plan.locator('.stop')).toHaveCount(2);
   await expect(plan.locator('.stop').filter({ hasText: 'Lunch' })).toContainText('09:00');
   await expect(plan.locator('.stop').filter({ hasText: 'Garden visit' })).toContainText('12:40 finish');
-  await page.getByRole('button', { name: 'Save itinerary', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Saved itinerary', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Apply AI plan', exact: true }).click();
+  await expect(page.getByLabel('AI itinerary suggestion')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Current itinerary', exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Trips', exact: true }).click();
   await expect(page.locator('.stop')).toHaveCount(2);
@@ -333,5 +344,5 @@ test('trip items support editing, cancel, failed save, reload and removal', asyn
   await expect(page.locator('.stop')).toContainText('150 min visit · 11:30 finish');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Remove Lunch and a walk', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Create itinerary preview ↗' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Create AI itinerary preview' })).toBeDisabled();
 });
