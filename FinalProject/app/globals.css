@@ -154,3 +154,15 @@
   .invitation-menu { position: static; }
   .invitation-popover { position: fixed; top: 68px; right: 16px; }
 }
+
+.itinerary-settings-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.itinerary-settings-actions button[aria-expanded="true"] { background: var(--green); color: white; border-color: var(--green); }
+.itinerary-settings-panel { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
+.itinerary-settings-panel h3 { margin-top: 0; }
+.itinerary-settings-panel > div + div { margin-top: 16px; }
+
+.calendar-options { margin-top: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
+.calendar-options > h3 { margin-top: 0; }
+.calendar-methods { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.calendar-methods button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: white; }
+.calendar-options .calendar-subscription { border: 0; padding: 0; margin: 20px 0 0; }
