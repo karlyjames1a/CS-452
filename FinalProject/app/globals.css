@@ -118,3 +118,21 @@
 .calendar-subscription { margin: 32px 0; padding: 24px; border: 1px solid #dfe5da; border-radius: 16px; }
 .calendar-subscription input { width: 100%; min-width: 0; }
 .calendar-subscription details { margin-top: 20px; }
+
+.planning-preferences { display: block; margin: 20px 0; }
+.planning-preferences textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 160px;
+  margin-top: 8px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+}

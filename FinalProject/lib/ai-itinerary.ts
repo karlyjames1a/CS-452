@@ -1,5 +1,44 @@
 import { dayPace, paceConfig, type Trip } from './planner.ts';
-import type { ItineraryPlace, StopPlacement } from './saved-place-itinerary.ts';
+import { planTripPlaces, type ItineraryPlace, type StopPlacement } from './saved-place-itinerary.ts';
+
+// Run after geographic grouping so a shorter route cannot rejoin food stops.
+// Keep day assignments and relative order within each category unchanged.
+export function separateFoodStops(trip: Trip, places: ItineraryPlace[], placements: StopPlacement[]): StopPlacement[] {
+  validateAIPlacements(placements, trip, places);
+  const foodIds = new Set(places.filter(p => p.category?.trim().toLowerCase() === 'food').map(p => p.id));
+  const result = placements.filter(p => p.planned_day === 0);
+  for (let day = 1; day <= trip.days; day++) {
+    const ordered = placements.filter(p => p.planned_day === day).sort((a, b) => a.stop_order! - b.stop_order!);
+    // Leave an already separated order alone to preserve nearby routing.
+    if (!ordered.some((p, i) => i > 0 && foodIds.has(p.id) && foodIds.has(ordered[i - 1].id))) {
+      result.push(...ordered); continue;
+    }
+    const food = ordered.filter(p => foodIds.has(p.id)), other = ordered.filter(p => !foodIds.has(p.id));
+    let previousFood = false, index = 0;
+    while (food.length || other.length) {
+      const takeFood: boolean = food.length > 0 && (!other.length || (!previousFood && food.length > other.length));
+      const next = (takeFood ? food : other).shift()!;
+      result.push({ ...next, stop_order: index++ });
+      previousFood = takeFood;
+    }
+  }
+  return validateAIPlacements(result, trip, places);
+}
+
+export function aiPreviewDay(trip: Trip, places: ItineraryPlace[], day: number) {
+  let time = 9 * 60;
+  return planTripPlaces(trip, places).scheduled.filter(p => p.day === day).map((p, i) => {
+    if (i) time += 20 + paceConfig[dayPace(trip, day)].buffer;
+    const start = time;
+    time += p.duration;
+    return { ...p, start, end: time };
+  });
+}
+
+export function previewClock(minutes: number) {
+  const hour = Math.floor(minutes / 60);
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+}
 
 export type AIProposal = {
   adjustment?: string;
