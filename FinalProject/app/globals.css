@@ -136,3 +136,21 @@
   line-height: 1.6;
   resize: vertical;
 }
+
+.header-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.invitation-menu { position: relative; }
+.invitation-trigger { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; border-radius: 50%; }
+.invitation-count { position: absolute; top: -4px; right: -5px; min-width: 19px; padding: 2px 5px; border-radius: 12px; background: var(--green); color: white; font-size: 10px; font-weight: bold; }
+.invitation-popover { position: absolute; right: 0; top: calc(100% + 12px); width: min(400px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; z-index: 20; background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px #243e3626; }
+.invitation-popover .panel { border: 0; padding: 20px; }
+.invitation-popover h2 { font-size: 18px; margin: 0; }
+.invitation-popover .section-title { align-items: center; }
+.invitation-popover p { overflow-wrap: anywhere; }
+.invitation-popover > p { padding: 0 20px 16px; }
+@media(max-width:650px) {
+  header { flex-wrap: wrap; height: auto; min-height: 72px; padding-top: 12px; padding-bottom: 8px; }
+  header nav { order: 3; width: 100%; height: 40px; justify-content: center; gap: 22px; }
+  .header-actions { gap: 8px; }
+  .invitation-menu { position: static; }
+  .invitation-popover { position: fixed; top: 68px; right: 16px; }
+}

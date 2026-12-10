@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../lib/supabase';
 import { clock, dateFor, dayPace, paceConfig, type Trip } from '../lib/planner';
-import { combinedItineraryPlaces, planTripPlaces, moveTripStop, stopLayout, type StopPlacement, type ItineraryPlace } from '../lib/saved-place-itinerary';
+import { combinedItineraryPlaces, planTripPlaces, stopLayout, type StopPlacement, type ItineraryPlace } from '../lib/saved-place-itinerary';
 import { useTripCategories } from '../lib/trip-categories';
 import { usePlaceTitles } from '../lib/place-titles';
 import { googlePlaceLink } from '../lib/google-places';
@@ -80,19 +80,6 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
     } catch (e) { setEditError((e as Error).message); return false; }
     finally { moving.current = false; setBusy(false); }
   }
-  function moveStop(id: string, day: number, offset = 0) {
-    setNotice('');
-    try { void saveOrder(moveTripStop(trip, googlePlaces!, id, day, offset)); }
-    catch (e) { setEditError((e as Error).message); }
-  }
-  function moveControls(place: { originalId: string; label: string }, day: number, position: number, count: number) {
-    return <div className="stop-order-controls">
-      <label>Move {place.label} to<select aria-label={`Day for ${place.label}`} value={day} disabled={busy || editing !== null} onChange={e => moveStop(place.originalId, Number(e.target.value))}>
-        <option value={0}>Needs more time</option>{Array.from({ length: trip.days }, (_, i) => <option key={i + 1} value={i + 1}>Day {i + 1}{trip.start ? ` · ${dateFor(trip.start, i)}` : ''}</option>)}
-      </select></label>
-      {day > 0 && <div className="stop-order-buttons"><button disabled={busy || editing !== null || position === 0} aria-label={`Move ${place.label} earlier`} onClick={() => moveStop(place.originalId, day, -1)}>↑ Earlier</button><button disabled={busy || editing !== null || position === count - 1} aria-label={`Move ${place.label} later`} onClick={() => moveStop(place.originalId, day, 1)}>↓ Later</button></div>}
-    </div>;
-  }
   return <section aria-label="Your place itinerary" aria-busy={busy}>
     <TripBudget key={trip.id} tripId={trip.id} places={googlePlaces} />
     {!selected.length && <p className="muted">Add places from Discover or Wishlist to start planning.</p>}
@@ -139,6 +126,12 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
       </div></>}
     </li>)}</ul>
     </details>
+    <details className="day"><summary>Daily pace settings</summary>{Array.from({ length: trip.days }, (_, index) => <div key={index}><label>Pace for day {index + 1}<select aria-label={`Pace for day ${index + 1}`} value={dayPace(trip, index + 1)} disabled={busy || editing !== null || travel.busy} onChange={async e => {
+          const value = e.target.value as Trip['pace']; setBusy(true); setEditError(''); setNotice('');
+          try { await onDayPace(index + 1, value); setNotice('Day pace saved. Your itinerary has been recalculated.'); }
+          catch (error) { setEditError((error as Error).message); }
+          finally { setBusy(false); }
+        }}>{Object.keys(paceConfig).map(pace => <option key={pace}>{pace}</option>)}</select></label></div>)}</details>
     <AIItinerary trip={trip} places={googlePlaces} labels={displayPlaces} disabled={busy || editing !== null || travel.busy} onApply={proposal => saveOrder(proposal.placements, proposal)} onPreviewChange={setPreviewVisible} />
     <div className="calendar-export">
       <button disabled={!trip.start || !plan.scheduled.length || busy || editing !== null} onClick={() => {
@@ -158,8 +151,8 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
       {!trip.start && <p className="muted">Set a trip start date to enable calendar export.</p>}
     </div>
     {trip.access !== 'editor' && <CalendarSubscription key={trip.id} tripId={trip.id} canCreate={!!trip.start && plan.scheduled.length > 0} />}
-    <div className="schedule" hidden={previewVisible}><div className="section-title"><h3>Your itinerary</h3></div>
-      <p className="muted">Create and review an AI preview above, then apply it to update this itinerary. You can still move stops between days, adjust their order, and edit visit durations. Those changes save immediately and are shared with trip members. Travel starts with a 20-minute allowance plus a pace buffer; calculate travel times below for Google estimates. Check actual routes and opening hours before traveling.</p>
+    <div className="schedule" hidden={previewVisible || !googlePlaces.some(p => p.planned_day != null)}><div className="section-title"><h3>Your saved itinerary</h3></div>
+      <p className="muted">Create and apply a new AI preview to change your itinerary’s days and order.</p>
       <RouteTravel travel={travel} places={displayPlaces} />
       <OpeningHours key={trip.id} visits={Array.from({ length: trip.days }, (_, index) => {
         let time = 540;
@@ -173,18 +166,13 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
         let time = 540;
         const stops = plan.scheduled.filter(p => p.day === index + 1);
         const dayCost = summarizeCosts(stops);
-        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4><label>Pace for day {index + 1}<select aria-label={`Pace for day ${index + 1}`} value={dayPace(trip, index + 1)} disabled={busy || editing !== null || travel.busy} onChange={async e => {
-          const value = e.target.value as Trip['pace']; setBusy(true); setEditError(''); setNotice('');
-          try { await onDayPace(index + 1, value); setNotice('Day pace saved. Your itinerary has been recalculated.'); }
-          catch (error) { setEditError((error as Error).message); }
-          finally { setBusy(false); }
-        }}>{Object.keys(paceConfig).map(pace => <option key={pace}>{pace}</option>)}</select></label><p className="muted">Known daily costs: {formatWon(dayCost.known)} per person{dayCost.unknown > 0 && ` · ${dayCost.unknown} with unknown cost`}</p>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
+        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4><p className="muted">Known daily costs: {formatWon(dayCost.known)} per person{dayCost.unknown > 0 && ` · ${dayCost.unknown} with unknown cost`}</p>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
           if (position) time += travelMinutes(travel.times, stops[position - 1].place_id, place.place_id) + paceConfig[dayPace(trip, index + 1)].buffer;
           const start = time; time += place.duration;
-          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{time - 540 > paceConfig[dayPace(trip, index + 1)].capacity && <span className="notice"> · Beyond this day’s pace allowance—move or shorten a stop.</span>} · {costLabel(place.cost_won)}</small>{position > 0 && <p><strong>{travelMinutes(travel.times, stops[position - 1].place_id, place.place_id)} min travel from {stops[position - 1].label}</strong> · {travel.times[routeKey(stops[position - 1].place_id, place.place_id)] !== undefined ? 'Google estimate' : 'Fallback estimate'} · {paceConfig[dayPace(trip, index + 1)].buffer} min pace buffer added separately</p>}{moveControls(place, index + 1, position, stops.length)}</div></div>;
+          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{time - 540 > paceConfig[dayPace(trip, index + 1)].capacity && <span className="notice"> · Beyond this day’s pace allowance—move or shorten a stop.</span>} · {costLabel(place.cost_won)}</small>{position > 0 && <p><strong>{travelMinutes(travel.times, stops[position - 1].place_id, place.place_id)} min travel from {stops[position - 1].label}</strong> · {travel.times[routeKey(stops[position - 1].place_id, place.place_id)] !== undefined ? 'Google estimate' : 'Fallback estimate'} · {paceConfig[dayPace(trip, index + 1)].buffer} min pace buffer added separately</p>}</div></div>;
         })}</section>;
       })}
-      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map((place, position) => <div className="unscheduled-stop" key={place.id}><p><strong>{place.label}</strong> · {place.reason} · {costLabel(place.cost_won)}</p>{moveControls(place, 0, position, plan.unscheduled.length)}</div>)}</section>}
+      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <div className="unscheduled-stop" key={place.id}><p><strong>{place.label}</strong> · {place.reason} · {costLabel(place.cost_won)}</p></div>)}</section>}
     </div>
   </section>;
 }

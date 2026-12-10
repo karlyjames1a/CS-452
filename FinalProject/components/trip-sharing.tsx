@@ -1,7 +1,40 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { sharingRpc, type TripSharing, type Invitation } from '../lib/sharing';
 import type { Trip } from '../lib/planner';
+
+export function InvitationMenu({ invitations, refresh }: { invitations: Invitation[]; refresh: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [open]);
+  return <div className="invitation-menu" ref={container} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
+    <button ref={trigger} className="invitation-trigger" aria-label={`Trip invitations${invitations.length ? `, ${invitations.length} pending` : ''}`} title="Trip invitations" aria-expanded={open} aria-controls={panelId} onClick={() => {
+      setOpen(value => !value);
+      if (!open) { setError(''); void refresh().catch(e => setError((e as Error).message)); }
+    }}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 6 9 7 9-7" /></svg>
+      {invitations.length > 0 && <span className="invitation-count" aria-hidden="true">{invitations.length > 99 ? '99+' : invitations.length}</span>}
+    </button>
+    {open && <div id={panelId} className="invitation-popover" role="region" aria-label="Trip invitations">
+      <InvitationInbox invitations={invitations} refresh={refresh} />
+      {error && <p role="alert">{error}</p>}
+    </div>}
+  </div>;
+}
 
 export function InvitationInbox({ invitations, refresh }: { invitations: Invitation[]; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
