@@ -7,6 +7,7 @@ export default function OpeningHours({ visits }: { visits: { id: string; label: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
+  const checkedVisits = visits.filter(visit => Object.hasOwn(hours, visit.id));
   useEffect(() => () => controller.current?.abort(), []);
   async function check() {
     if (controller.current) return;
@@ -32,10 +33,10 @@ export default function OpeningHours({ visits }: { visits: { id: string; label: 
     <button disabled={busy || !visits.length || visits.some(v => !v.date)} onClick={() => void check()}>{busy ? 'Checking hours…' : Object.keys(hours).length ? 'Refresh opening hours' : 'Check opening hours'}</button>
     {!visits.length ? <p className="muted">Schedule a place to check its hours.</p> : visits.some(v => !v.date) && <p className="muted">Set your trip start date first.</p>}
     {error && <p role="alert">{error} Checks already loaded are shown below.</p>}
-    <ul className="hours-checks">{visits.map((visit, i) => {
+    {checkedVisits.length > 0 && <ul className="hours-checks">{checkedVisits.map((visit, i) => {
       const result = checkVisit(hours[visit.id], visit.date, visit.start, visit.duration);
       return <li key={`${visit.id}-${i}`}><strong>{visit.label}</strong> · {visit.date || 'Date not set'}<p className={result.status === 'warning' ? 'notice' : 'muted'}>{result.status === 'warning' ? '⚠ ' : ''}{result.text}</p></li>;
-    })}</ul>
+    })}</ul>}
     {Object.entries(hours).map(([id, h]) => <div key={id}>{h.attributions?.map((a, i) => <p key={i} className="muted">{a.providerUri && /^https?:\/\//.test(a.providerUri) ? <a href={a.providerUri} target="_blank" rel="noopener noreferrer">{a.provider ?? 'Data provider'}</a> : a.provider}</p>)}</div>)}
     <p className="muted">Google Maps · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Terms</a>. Each place checked uses a Places API request; opening hours use Enterprise pricing.</p>
   </section>;

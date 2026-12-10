@@ -90,56 +90,6 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
     {notice && <p role="status">{notice}</p>}
     {titlesFailed && <p role="alert">Some place titles could not load. Your saved places are still in the itinerary. <button onClick={retryTitles}>Retry place titles</button></p>}
     <AIItinerary trip={trip} places={googlePlaces} labels={displayPlaces} disabled={busy || editing !== null || travel.busy} onApply={proposal => saveOrder(proposal.placements, proposal)} onPreviewChange={setPreviewVisible} />
-    <div className="schedule" hidden={previewVisible || !googlePlaces.some(p => p.planned_day != null)}><div className="section-title"><h3>Your saved itinerary</h3></div>
-      <p className="muted">Create and apply a new AI preview to change your itinerary’s days and order.</p>
-      <RouteTravel travel={travel} places={displayPlaces} />
-      <OpeningHours key={trip.id} visits={Array.from({ length: trip.days }, (_, index) => {
-        let time = 540;
-        return plan.scheduled.filter(p => p.day === index + 1).flatMap((p, position, stops) => {
-          if (position) time += travelMinutes(travel.times, stops[position - 1].place_id, p.place_id) + paceConfig[dayPace(trip, index + 1)].buffer;
-          const start = time; time += p.duration;
-          return p.place_id ? [{ id: p.place_id, label: p.label, date: trip.start ? dateFor(trip.start, index) : '', start, duration: p.duration }] : [];
-        });
-      }).flat()} />
-      {Array.from({ length: trip.days }, (_, index) => {
-        let time = 540;
-        const stops = plan.scheduled.filter(p => p.day === index + 1);
-        const dayCost = summarizeCosts(stops);
-        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4><p className="muted">Known daily costs: {formatWon(dayCost.known)} per person{dayCost.unknown > 0 && ` · ${dayCost.unknown} with unknown cost`}</p>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
-          if (position) time += travelMinutes(travel.times, stops[position - 1].place_id, place.place_id) + paceConfig[dayPace(trip, index + 1)].buffer;
-          const start = time; time += place.duration;
-          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{time - 540 > paceConfig[dayPace(trip, index + 1)].capacity && <span className="notice"> · Beyond this day’s pace allowance—move or shorten a stop.</span>} · {costLabel(place.cost_won)}</small>{position > 0 && <p><strong>{travelMinutes(travel.times, stops[position - 1].place_id, place.place_id)} min travel from {stops[position - 1].label}</strong> · {travel.times[routeKey(stops[position - 1].place_id, place.place_id)] !== undefined ? 'Google estimate' : 'Fallback estimate'} · {paceConfig[dayPace(trip, index + 1)].buffer} min pace buffer added separately</p>}</div></div>;
-        })}</section>;
-      })}
-      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <div className="unscheduled-stop" key={place.id}><p><strong>{place.label}</strong> · {place.reason} · {costLabel(place.cost_won)}</p></div>)}</section>}
-    </div>
-    <section className="calendar-options" aria-label="Export calendar">
-      <h3>Export calendar</h3>
-      <p className="muted">Choose how to add this trip to Google Calendar or Outlook.</p>
-      <div className="calendar-methods" role="group" aria-label="Calendar export method">
-        <button type="button" aria-pressed={calendarMethod === 'download'} aria-controls={`${settingsId}-calendar-download`} onClick={() => setCalendarMethod('download')}>Download a file</button>
-        {trip.access !== 'editor' && <button type="button" aria-pressed={calendarMethod === 'subscribe'} aria-controls={`${settingsId}-calendar-subscribe`} onClick={() => setCalendarMethod('subscribe')}>Subscribe for updates</button>}
-      </div>
-    <div id={`${settingsId}-calendar-download`} className="calendar-export" hidden={calendarMethod !== 'download'}>
-      <button disabled={!trip.start || !plan.scheduled.length || busy || editing !== null} onClick={() => {
-        let url: string | undefined;
-        let anchor: HTMLAnchorElement | undefined;
-        setEditError(''); setNotice('');
-        try {
-          const exported = exportTripCalendar(trip, displayPlaces, new Date(), false, travel.times);
-          url = URL.createObjectURL(new Blob([exported.content], { type: 'text/calendar;charset=utf-8' }));
-          anchor = document.createElement('a'); anchor.href = url; anchor.download = calendarFilename(trip.title);
-          document.body.appendChild(anchor); anchor.click();
-          setNotice(`Calendar file downloaded with ${exported.eventCount} stops.${exported.unscheduledCount ? ` ${exported.unscheduledCount} unscheduled stops were omitted.` : ''}`);
-        } catch (e) { setEditError((e as Error).message); }
-        finally { anchor?.remove(); if (url) { const downloadUrl = url; window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000); } }
-      }}>Download calendar file (.ics)</button>
-      <p className="muted">Import this file into Google Calendar or Outlook. Visit times follow Korea time; your calendar may display them in its own time zone. This is a copy of the current plan and won’t sync later edits. Repeated imports may create duplicates. Stops in Needs more time are omitted.</p>
-      <p className="muted">Google Calendar: Settings → Import &amp; export → Import. Outlook: Add calendar → Upload from file.</p>
-      {!trip.start && <p className="muted">Set a trip start date to enable calendar export.</p>}
-    </div>
-      {trip.access !== 'editor' ? <div id={`${settingsId}-calendar-subscribe`} hidden={calendarMethod !== 'subscribe'}><CalendarSubscription key={trip.id} tripId={trip.id} canCreate={!!trip.start && plan.scheduled.length > 0} /></div> : <p className="muted">Only the trip owner can create a subscription link. You can download a calendar file.</p>}
-    </section>
     <div className="itinerary-settings-actions" aria-label="Itinerary settings">
       <button type="button" aria-expanded={settingsPanel === 'places'} aria-controls={`${settingsId}-places`} disabled={busy || editing !== null} onClick={() => setSettingsPanel(current => current === 'places' ? null : 'places')}>Manage saved places ({selected.length})</button>
       <button type="button" aria-expanded={settingsPanel === 'pace'} aria-controls={`${settingsId}-pace`} disabled={busy || editing !== null || travel.busy} onClick={() => setSettingsPanel(current => current === 'pace' ? null : 'pace')}>Daily pace settings</button>
@@ -190,5 +140,55 @@ export default function SavedPlaceItinerary({ trip, onDayPace }: {
           catch (error) { setEditError((error as Error).message); }
           finally { setBusy(false); }
         }}>{Object.keys(paceConfig).map(pace => <option key={pace}>{pace}</option>)}</select></label></div>)}</section>
+    <div className="schedule" hidden={previewVisible || !googlePlaces.some(p => p.planned_day != null)}><div className="section-title"><h3>Your saved itinerary</h3></div>
+      <p className="muted">Create and apply a new AI preview to change your itinerary’s days and order.</p>
+      <RouteTravel travel={travel} places={displayPlaces} />
+      <OpeningHours key={trip.id} visits={Array.from({ length: trip.days }, (_, index) => {
+        let time = 540;
+        return plan.scheduled.filter(p => p.day === index + 1).flatMap((p, position, stops) => {
+          if (position) time += travelMinutes(travel.times, stops[position - 1].place_id, p.place_id) + paceConfig[dayPace(trip, index + 1)].buffer;
+          const start = time; time += p.duration;
+          return p.place_id ? [{ id: p.place_id, label: p.label, date: trip.start ? dateFor(trip.start, index) : '', start, duration: p.duration }] : [];
+        });
+      }).flat()} />
+      {Array.from({ length: trip.days }, (_, index) => {
+        let time = 540;
+        const stops = plan.scheduled.filter(p => p.day === index + 1);
+        const dayCost = summarizeCosts(stops);
+        return <section className="day" key={index}><h4>Day {index + 1} {trip.start && <span>{dateFor(trip.start, index)}</span>}</h4><p className="muted">Known daily costs: {formatWon(dayCost.known)} per person{dayCost.unknown > 0 && ` · ${dayCost.unknown} with unknown cost`}</p>{!stops.length && <p className="muted">An open day to explore.</p>}{stops.map((place, position) => {
+          if (position) time += travelMinutes(travel.times, stops[position - 1].place_id, place.place_id) + paceConfig[dayPace(trip, index + 1)].buffer;
+          const start = time; time += place.duration;
+          return <div className="stop" key={place.id}><time>{clock(start)}</time><div><strong>{place.label}</strong>{place.use_place_title && place.place_id && <> · <a href={googlePlaceLink(place.place_id)} target="_blank" rel="noopener noreferrer">Google Maps ↗</a></>}<small>{place.duration} min visit · {clock(time)} finish{time - 540 > paceConfig[dayPace(trip, index + 1)].capacity && <span className="notice"> · Beyond this day’s pace allowance—move or shorten a stop.</span>} · {costLabel(place.cost_won)}</small>{position > 0 && <p><strong>{travelMinutes(travel.times, stops[position - 1].place_id, place.place_id)} min travel from {stops[position - 1].label}</strong> · {travel.times[routeKey(stops[position - 1].place_id, place.place_id)] !== undefined ? 'Google estimate' : 'Fallback estimate'} · {paceConfig[dayPace(trip, index + 1)].buffer} min pace buffer added separately</p>}</div></div>;
+        })}</section>;
+      })}
+      {plan.unscheduled.length > 0 && <section className="day"><h4>Needs more time</h4>{plan.unscheduled.map(place => <div className="unscheduled-stop" key={place.id}><p><strong>{place.label}</strong> · {place.reason} · {costLabel(place.cost_won)}</p></div>)}</section>}
+    </div>
+    <section className="calendar-options" aria-label="Export calendar">
+      <h3>Export calendar</h3>
+      <p className="muted">Choose how to add this trip to Google Calendar or Outlook.</p>
+      <div className="calendar-methods" role="group" aria-label="Calendar export method">
+        <button type="button" aria-pressed={calendarMethod === 'download'} aria-controls={`${settingsId}-calendar-download`} onClick={() => setCalendarMethod('download')}>Download a file</button>
+        {trip.access !== 'editor' && <button type="button" aria-pressed={calendarMethod === 'subscribe'} aria-controls={`${settingsId}-calendar-subscribe`} onClick={() => setCalendarMethod('subscribe')}>Subscribe for updates</button>}
+      </div>
+    <div id={`${settingsId}-calendar-download`} className="calendar-export" hidden={calendarMethod !== 'download'}>
+      <button disabled={!trip.start || !plan.scheduled.length || busy || editing !== null} onClick={() => {
+        let url: string | undefined;
+        let anchor: HTMLAnchorElement | undefined;
+        setEditError(''); setNotice('');
+        try {
+          const exported = exportTripCalendar(trip, displayPlaces, new Date(), false, travel.times);
+          url = URL.createObjectURL(new Blob([exported.content], { type: 'text/calendar;charset=utf-8' }));
+          anchor = document.createElement('a'); anchor.href = url; anchor.download = calendarFilename(trip.title);
+          document.body.appendChild(anchor); anchor.click();
+          setNotice(`Calendar file downloaded with ${exported.eventCount} stops.${exported.unscheduledCount ? ` ${exported.unscheduledCount} unscheduled stops were omitted.` : ''}`);
+        } catch (e) { setEditError((e as Error).message); }
+        finally { anchor?.remove(); if (url) { const downloadUrl = url; window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000); } }
+      }}>Download calendar file (.ics)</button>
+      <p className="muted">Import this file into Google Calendar or Outlook. Visit times follow Korea time; your calendar may display them in its own time zone. This is a copy of the current plan and won’t sync later edits. Repeated imports may create duplicates. Stops in Needs more time are omitted.</p>
+      <p className="muted">Google Calendar: Settings → Import &amp; export → Import. Outlook: Add calendar → Upload from file.</p>
+      {!trip.start && <p className="muted">Set a trip start date to enable calendar export.</p>}
+    </div>
+      {trip.access !== 'editor' ? <div id={`${settingsId}-calendar-subscribe`} hidden={calendarMethod !== 'subscribe'}><CalendarSubscription key={trip.id} tripId={trip.id} canCreate={!!trip.start && plan.scheduled.length > 0} /></div> : <p className="muted">Only the trip owner can create a subscription link. You can download a calendar file.</p>}
+    </section>
   </section>;
 }
