@@ -13,16 +13,19 @@ Had to do a lot of research into API regulations for Kakao. Changed from using K
 ## 2026-12-02: 1 hour
 Added in translation for the search bar. Research google image API. Will implement this nearer to the end as I don't want to exceed the API call rate.
 
-## 2026-12-5: 2 hours and 30 minutes
+## 2026-12-05: 2 hours and 30 minutes
 Fixed how google locations were being added to the itinerary. Changed the trip titles to be automatic and added categories to classify the itinerary item.
 
-## 2026-12-6: 4 hours
+## 2026-12-06: 4 hours
 Added a Google Cloud Translation API for the search bar. Added a calendar and the option to export that calendar to outlook or google calendars. Added a manual budget option and the ability to invite friends to trips.
 
-## 2026-12-7: 2 hours and 30 minutes
+## 2026-12-07: 2 hours and 30 minutes
 Added a Routes API to track how long it takes to travel between locations. Added the ability to link blogs to locations. Added a search history of locations.
 
-## 2026-12-8: 3 hours and 20 minutes
+## 2026-12-08: 3 hours and 20 minutes
 Added my OpenAI API key for creating the itinerary. Ran into more issues than what I expected.
 
-## Current Total Time: 22 hours and 20 minutes
+## 2026-12-9: 3 hours and 30 minutes
+Continued to work on the creation of the itinerary. 
+
+## Current Total Time: 25 hours and 50 minutes
