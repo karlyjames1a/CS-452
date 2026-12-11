@@ -25,7 +25,12 @@ Added a Routes API to track how long it takes to travel between locations. Added
 ## 2026-12-08: 3 hours and 20 minutes
 Added my OpenAI API key for creating the itinerary. Ran into more issues than what I expected.
 
-## 2026-12-9: 3 hours and 30 minutes
-Continued to work on the creation of the itinerary. 
+## 2026-12-09: 3 hours and 30 minutes
+Continued to work on the creation of the itinerary.
 
-## Current Total Time: 25 hours and 50 minutes
+## 2026-12-10: 4 hours
+Continued to work on the creation of the itinerary and UX designs.
+
+## Collaboration Time: 5 hours
+
+## Current Total Time: 34 hours and 50 minutes
